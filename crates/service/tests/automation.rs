@@ -4287,23 +4287,35 @@ async fn aut_102_webhooks_deliver_with_retries() {
     assert_eq!(payload["event"], "issue.created");
     assert_eq!(payload["issue"]["summary"], "Something happened");
     assert_eq!(payload["actor"]["login"], "admin");
-    // Every attempt is logged per delivery (§8.5).
-    let mut conn = pool.acquire().await.unwrap();
-    let lines = prostor_store::automation::log_where(&mut *conn, set, None, None, None, 50)
-        .await
-        .unwrap();
-    drop(conn);
+    // Every attempt is logged per delivery (§8.5). The listener names a request before its
+    // answer has travelled back, so the retry's line is waited for like the request was.
+    let mut lines = Vec::new();
+    for _ in 0..200 {
+        let mut conn = pool.acquire().await.unwrap();
+        lines = prostor_store::automation::log_where(&mut *conn, set, None, None, None, 50)
+            .await
+            .unwrap();
+        drop(conn);
+        if lines.iter().any(|line| line.message.contains("HTTP 200")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let messages = || {
+        lines
+            .iter()
+            .map(|line| line.message.as_str())
+            .collect::<Vec<_>>()
+    };
     assert!(
         lines.iter().any(|line| line.message.contains("HTTP 500")),
         "the failed attempt is in the log: {:?}",
-        lines
-            .iter()
-            .map(|line| line.message.clone())
-            .collect::<Vec<_>>()
+        messages()
     );
     assert!(
         lines.iter().any(|line| line.message.contains("HTTP 200")),
-        "the retry is in the log"
+        "the retry is in the log: {:?}",
+        messages()
     );
     let _ = issue;
 }
