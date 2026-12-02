@@ -3,11 +3,11 @@
 use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
-use prostor_api::bootstrap::{Bootstrap, DateFormat as Format, Limits, WorkSchedule};
+use prostor_api::bootstrap::{Bootstrap, DateFormat as Format, Limits};
 use prostor_api::error::ErrorBody;
 use prostor_api::preferences::HomePage;
 use prostor_domain::settings::{BASE_URL, DEFAULT_DATE_FORMAT, DEFAULT_HOME, UPLOAD_MAX_BYTES};
-use prostor_domain::settings::{DateFormat as DomainFormat, Home};
+use prostor_domain::settings::{DateFormat as DomainFormat, Home, WORK_SCHEDULE};
 
 use crate::AppState;
 use crate::error::{ApiError, json};
@@ -47,14 +47,8 @@ pub async fn get(State(state): State<AppState>) -> Result<Response, ApiError> {
         limits: Limits {
             upload_max_bytes: settings.get(&UPLOAD_MAX_BYTES).min(state.upload_ceiling),
         },
-        work_schedule: {
-            // Fixed until the schedule settings (TIME-001…TIME-003, P2).
-            let schedule = prostor_domain::duration::Schedule::default();
-            WorkSchedule {
-                day_minutes: schedule.day,
-                week_days: schedule.week_days,
-            }
-        },
+        // The stored schedule (TIME-001…TIME-003); display only, nothing stored moves with it.
+        work_schedule: crate::present::work_schedule(settings.get(&WORK_SCHEDULE)),
     };
     let mut response = json(StatusCode::OK, body);
     // Settings change at any time; clients must not reuse a stale copy.

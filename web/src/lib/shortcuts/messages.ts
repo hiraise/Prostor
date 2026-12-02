@@ -56,6 +56,10 @@ export const labels = {
   'issue.attach': msg({ en: 'Attach files', ru: 'Прикрепить файлы' }),
   'issue.tags': msg({ en: 'Open the tag picker', ru: 'Открыть выбор тегов' }),
 
+  'script.save': msg({ en: 'Save the module', ru: 'Сохранить модуль' }),
+  'script.rename': msg({ en: 'Rename the module', ru: 'Переименовать модуль' }),
+  'script.undo': msg({ en: 'Undo', ru: 'Отменить' }),
+  'script.redo': msg({ en: 'Redo', ru: 'Повторить' }),
   'editor.bold': msg({ en: 'Bold', ru: 'Полужирный' }),
   'editor.italic': msg({ en: 'Italic', ru: 'Курсив' }),
   'editor.strike': msg({ en: 'Strikethrough', ru: 'Зачёркнутый' }),
@@ -116,6 +120,7 @@ export const contextGroups: Readonly<Record<ContextId, readonly GroupId[]>> = {
   list: ['rows', 'opening', 'selection', 'actions'],
   issue: ['opening', 'fields', 'actions'],
   editor: ['text', 'applying'],
+  script: ['text', 'applying'],
   dialog: ['applying'],
   query: ['actions'],
 };
@@ -162,6 +167,12 @@ export const bindingGroups: Readonly<
     'editor.submit': 'applying',
     'editor.cancel': 'applying',
   },
+  script: {
+    'script.undo': 'text',
+    'script.redo': 'text',
+    'script.save': 'applying',
+    'script.rename': 'applying',
+  },
   dialog: {
     'dialog.apply': 'applying',
     'dialog.apply.primary': 'applying',
@@ -180,6 +191,7 @@ export const contextTitles: Readonly<Record<ContextId, () => string>> = {
   list: msg({ en: 'The issue list', ru: 'Список задач' }),
   issue: msg({ en: 'The issue page', ru: 'Страница задачи' }),
   editor: msg({ en: 'The text editor', ru: 'Редактор текста' }),
+  script: msg({ en: 'The script editor', ru: 'Редактор скриптов' }),
   dialog: msg({ en: 'The command dialog', ru: 'Диалог команд' }),
   query: msg({ en: 'The query bar', ru: 'Строка запроса' }),
 };

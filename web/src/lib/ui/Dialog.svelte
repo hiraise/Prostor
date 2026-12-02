@@ -216,14 +216,40 @@
     overscroll-behavior: contain;
   }
 
-  .dialog.new-issue .panel {
-    height: min(44rem, calc(100dvh - 2 * var(--space-8)));
-  }
-
+  /* The new-issue form fills its dialog and — like the board's issue popup — is framed by the
+     body's own padding (D-082); a phone's sheet keeps the form edge to edge. */
   .dialog.new-issue .body {
     display: flex;
     flex-direction: column;
-    padding: 0;
+  }
+
+  @media (width < 48rem) {
+    .dialog.new-issue .panel {
+      height: min(44rem, calc(100dvh - 2 * var(--space-8)));
+    }
+
+    .dialog.new-issue .body {
+      padding: 0;
+    }
+  }
+
+  @media (width >= 48rem) {
+    /* The issue popup and the new-issue form share one frame and one height (D-082): the 44rem
+       of content and the body's padding — on a short window, the window less its margins (the
+       dialog's border included, so the clamp above never has to act). */
+    .dialog.issue-popup .body,
+    .dialog.new-issue .body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dialog.issue-popup .panel,
+    .dialog.new-issue .panel {
+      height: min(
+        calc(44rem + var(--space-3) + var(--space-5)),
+        calc(100dvh - 2 * var(--space-8) - 2px)
+      );
+    }
   }
 
   footer {

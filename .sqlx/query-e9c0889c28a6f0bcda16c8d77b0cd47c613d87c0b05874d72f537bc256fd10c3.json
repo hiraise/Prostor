@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select payload->>'to' as to, payload->>'subject' as subject\n           from jobs where kind = 'mail.send' order by id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "to",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e9c0889c28a6f0bcda16c8d77b0cd47c613d87c0b05874d72f537bc256fd10c3"
+}

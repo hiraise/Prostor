@@ -80,6 +80,20 @@ pub enum PermissionKey {
     AttachmentUpdate,
     #[serde(rename = "attachment.delete")]
     AttachmentDelete,
+    #[serde(rename = "automation.read")]
+    AutomationRead,
+    #[serde(rename = "automation.update")]
+    AutomationUpdate,
+    #[serde(rename = "time.create")]
+    TimeCreate,
+    #[serde(rename = "time.create.other")]
+    TimeCreateOther,
+    #[serde(rename = "time.read")]
+    TimeRead,
+    #[serde(rename = "time.update.own")]
+    TimeUpdateOwn,
+    #[serde(rename = "time.update.any")]
+    TimeUpdateAny,
 }
 
 impl PermissionKey {
@@ -107,6 +121,8 @@ pub enum PermissionEntity {
     Comment,
     Attachment,
     Visibility,
+    Automation,
+    Time,
 }
 
 /// What a permission lets one do.

@@ -15,6 +15,8 @@ pub enum Builtin {
     Admin,
     /// Stands for anonymous visitors; disabled until an administrator enables it.
     Guest,
+    /// Acts for scheduled rules, timed transitions and webhook retries (AUT-016); hidden.
+    Automation,
 }
 
 impl Builtin {
@@ -22,6 +24,7 @@ impl Builtin {
         match self {
             Builtin::Admin => "admin",
             Builtin::Guest => "guest",
+            Builtin::Automation => "automation",
         }
     }
 }
@@ -54,6 +57,11 @@ impl User {
 
     pub fn is_guest(&self) -> bool {
         self.is(Builtin::Guest)
+    }
+
+    /// The hidden system automation account (AUT-016): not listed, not edited, never signs in.
+    pub fn is_automation(&self) -> bool {
+        self.is(Builtin::Automation)
     }
 
     pub fn is_deleted(&self) -> bool {
@@ -597,6 +605,7 @@ pub async fn directory(
                 lateral (select replace(replace(replace(lower($1), '\', '\\'), '%', '\%'), '_', '\_')
                          || '%' as pattern) p
            where deleted_at is null
+             and builtin is distinct from 'automation'
              and (lower(full_name) like p.pattern
                   or lower(full_name) like '% ' || p.pattern
                   or lower(username) like p.pattern

@@ -5,7 +5,10 @@
 //! Input: whole numbers with a unit letter, in the order weeks, days, hours, minutes, each unit at
 //! most once, spaces allowed: `1w 2d`, `1h30m`, `90m`. Letters are Latin (`w d h m`) or Russian
 //! (`н д ч м`), in any case. The web app parses with the same rules (`web/src/lib/time/duration.ts`);
-//! both run the cases in `duration_cases.json`.
+//! both run the cases in `duration_cases.json`. Shown in the largest units, or in the units of
+//! the person's format (TIME-007).
+
+use serde::{Deserialize, Serialize};
 
 use crate::settings::Language;
 use crate::validation::{Problem, Rejection};
@@ -36,6 +39,19 @@ impl Schedule {
     fn week(self) -> i64 {
         self.day * self.week_days
     }
+}
+
+/// The units a duration is shown in (TIME-007): a person's choice, the automatic one by default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DurationFormat {
+    /// The largest units of the schedule: weeks, days, hours, minutes.
+    #[default]
+    Auto,
+    /// Hours and minutes only: `10h 30m`.
+    Hours,
+    /// Days and hours, never weeks: `7d 2h`.
+    Days,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -126,16 +142,29 @@ fn too_long() -> Rejection {
     )
 }
 
-/// Shows minutes in the largest units of the schedule: 90 → `1h 30m`, 0 → `0m`.
-pub fn format(minutes: i64, schedule: Schedule, language: Language) -> String {
+/// Shows minutes in the units of the format: 90 → `1h 30m`, 0 → `0m`; in days and hours never
+/// weeks and without minutes: 90 → `1h`.
+pub fn format(
+    minutes: i64,
+    schedule: Schedule,
+    language: Language,
+    format: DurationFormat,
+) -> String {
     let letters = match language {
         Language::En => ['w', 'd', 'h', 'm'],
         Language::Ru => ['н', 'д', 'ч', 'м'],
     };
+    let sizes = [schedule.week(), schedule.day, 60, 1];
+    // The units shown, as indexes into the sizes and the letters, and the smallest of them.
+    let (shown, smallest) = match format {
+        DurationFormat::Auto => (0..4, 3),
+        DurationFormat::Hours => (2..4, 3),
+        DurationFormat::Days => (1..3, 2),
+    };
     let mut rest = minutes.max(0);
     let mut parts = Vec::new();
-    let sizes = [schedule.week(), schedule.day, 60, 1];
-    for (size, letter) in sizes.into_iter().zip(letters) {
+    for unit in shown {
+        let (size, letter) = (sizes[unit], letters[unit]);
         if size <= 0 {
             continue;
         }
@@ -146,7 +175,7 @@ pub fn format(minutes: i64, schedule: Schedule, language: Language) -> String {
         }
     }
     if parts.is_empty() {
-        return format!("0{}", letters[3]);
+        return format!("0{}", letters[smallest]);
     }
     parts.join(" ")
 }
@@ -161,6 +190,7 @@ mod tests {
     struct Cases {
         parse: Vec<ParseCase>,
         format: Vec<FormatCase>,
+        formats: Vec<FormatCase>,
     }
 
     #[derive(Deserialize)]
@@ -173,6 +203,7 @@ mod tests {
         day: Option<i64>,
     }
 
+    /// A shown duration: of the automatic format in `format`, of the format named in `formats`.
     #[derive(Deserialize)]
     struct FormatCase {
         minutes: i64,
@@ -180,6 +211,8 @@ mod tests {
         ru: String,
         #[serde(default)]
         day: Option<i64>,
+        #[serde(default)]
+        format: Option<DurationFormat>,
     }
 
     fn schedule(day: Option<i64>) -> Schedule {
@@ -207,13 +240,66 @@ mod tests {
         }
         for case in cases.format {
             assert_eq!(
-                format(case.minutes, schedule(case.day), Language::En),
+                format(
+                    case.minutes,
+                    schedule(case.day),
+                    Language::En,
+                    DurationFormat::Auto
+                ),
                 case.en
             );
             assert_eq!(
-                format(case.minutes, schedule(case.day), Language::Ru),
+                format(
+                    case.minutes,
+                    schedule(case.day),
+                    Language::Ru,
+                    DurationFormat::Auto
+                ),
                 case.ru
             );
         }
+    }
+
+    #[test]
+    fn time_007_a_persons_format_and_time_004_a_schedule_change_shows_otherwise() {
+        let cases: Cases = serde_json::from_str(include_str!("duration_cases.json")).unwrap();
+        for case in cases.formats {
+            let chosen = case.format.unwrap();
+            assert_eq!(
+                format(case.minutes, schedule(case.day), Language::En, chosen),
+                case.en,
+                "{} {:?}",
+                case.minutes,
+                chosen
+            );
+            assert_eq!(
+                format(case.minutes, schedule(case.day), Language::Ru, chosen),
+                case.ru,
+                "{} {:?}",
+                case.minutes,
+                chosen
+            );
+        }
+        // TIME-004: the same minutes read as another duration once the day is shorter; nothing
+        // stored moves (the service test pins the stored side).
+        let minutes = parse("2d", Schedule::default()).unwrap();
+        assert_eq!(
+            format(
+                minutes,
+                Schedule::default(),
+                Language::En,
+                DurationFormat::Auto
+            ),
+            "2d"
+        );
+        let shorter = Schedule {
+            day: 450,
+            week_days: 5,
+        };
+        assert_eq!(
+            format(minutes, shorter, Language::En, DurationFormat::Auto),
+            "2d 1h"
+        );
+        assert_eq!(parse("2d", shorter).unwrap(), 900);
     }
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into rule_module_projects (project_id, module_id, enabled)\n         select $2, id, not start_disabled from rule_modules where rule_set_id = $1\n         on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f12f2a09bcfaec754a6a71c1e99b245e18121fd8504ecaf1db6f9170dd762f7"
+}

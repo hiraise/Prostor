@@ -13,6 +13,7 @@ export const mail = msg({ en: 'Mail', ru: 'Почта' });
 export const settings = msg({ en: 'Settings', ru: 'Настройки' });
 export const capabilities = msg({ en: 'Capabilities', ru: 'Возможности' });
 export const jobs = msg({ en: 'Jobs', ru: 'Задания' });
+export const automation = msg({ en: 'Automation', ru: 'Автоматизация' });
 export const nothingToAdminister = msg({
   en: 'There is nothing here you can manage. Ask a system administrator for access.',
   ru: 'Здесь нет ничего, чем вы можете управлять. Попросите доступ у системного администратора.',

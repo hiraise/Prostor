@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from project_time_values\n         where value_id in (select id from time_attribute_values where attribute_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f262f4f6fdf1df0a9ece4b79001db14a06e6ea5bf1ba237aa431aa26620c7f06"
+}

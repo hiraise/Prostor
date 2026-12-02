@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update time_entries set deleted_at = null, deleted_by = null, version = version + 1\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "981174a2ba911485e80856818622cfd97ae65464e306b944f72851bc09bb8af9"
+}

@@ -74,6 +74,9 @@ const ref = (p: Project) => ({
 });
 
 const DRAFT = 900;
+/** The wait for a navigation the code starts after a click. A loaded machine (the full `make
+ *  check`) needs seconds to get there; a shorter wait fails the test with no fault in the code. */
+const NAVIGATES = { timeout: 8000 };
 
 function draft(rest: Partial<Issue> = {}): Issue {
   return issue({
@@ -231,7 +234,9 @@ describe('ISS-005: a new issue', () => {
     await userEvent.type(summaryBox(), 'Login fails');
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
 
-    await expect.poll(() => navigation.goto.mock.calls.at(-1)?.[0]).toBe('/issues/WEB-12');
+    await expect
+      .poll(() => navigation.goto.mock.calls.at(-1)?.[0], NAVIGATES)
+      .toBe('/issues/WEB-12');
     expect(sent(calls).slice(-2)).toEqual([
       ['PATCH', '/issues/900', { summary: 'Login fails', description: '', text_version: 1 }],
       ['POST', '/issues/900/publish', undefined],
@@ -328,42 +333,79 @@ describe('ISS-007: tags, star and files of a new issue', () => {
 });
 
 describe('ISS-008: ways to create', () => {
-  it('«Create and start another» publishes and opens a fresh form; the same text keeps the texts', async () => {
+  it('«Create and start another» publishes and opens a fresh, empty form; it is the only other way', async () => {
     const calls = server();
     await render(NewIssuePage, {});
 
     await userEvent.type(summaryBox(), 'First');
     await page.getByRole('button', { name: 'Other ways to create' }).click();
+    expect(page.getByRole('menuitem').elements()).toHaveLength(1);
     await page.getByRole('menuitem', { name: 'Create and start another', exact: true }).click();
     await expect.element(summaryBox()).toHaveValue('');
 
     await userEvent.type(summaryBox(), 'Second');
-    await page.getByRole('button', { name: 'Other ways to create' }).click();
-    await page
-      .getByRole('menuitem', { name: 'Create and start another with the same text' })
-      .click();
-    await expect.poll(() => sent(calls).filter(([method]) => method === 'POST').length).toBe(5);
-    await expect.element(summaryBox()).toHaveValue('Second');
-
+    await createButton().click();
+    await vi.waitFor(() => {
+      expect(navigation.goto).toHaveBeenCalledWith('/issues/WEB-12');
+    }, NAVIGATES);
     const posts = sent(calls).filter(([method, path]) => method === 'POST' && path === '/issues');
-    expect(posts.map((call) => (call[2] as { summary: string }).summary)).toEqual([
-      '',
-      '',
-      'Second',
-    ]);
-    expect(navigation.goto.mock.calls.filter(([href]) => href.startsWith('/issues/WEB'))).toEqual(
-      [],
-    );
+    expect(posts.map((call) => (call[2] as { summary: string }).summary)).toEqual(['', '']);
   });
 
-  it('«Cancel and delete» deletes the draft and leaves', async () => {
+  // A board's cell opens the form with `stay` (owner, 2026-12-01).
+  it.skipIf(isPhone())(
+    'with `stay` in the dialog «Create» closes it and stays on the page; the menu starts with «Create and open»',
+    async () => {
+      const calls = server();
+      await render(NewIssueHost);
+      await render(Toaster);
+
+      openNewIssue({ stay: true });
+      const dialog = page.getByRole('dialog', { name: 'New issue' });
+      await expect.element(summaryBox()).toHaveFocus();
+      await userEvent.type(summaryBox(), 'On the board');
+      await createButton().click();
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect.element(page.getByText('Issue WEB-12 created')).toBeVisible();
+      expect(sent(calls).filter(([, path]) => path === '/issues/900/publish')).toHaveLength(1);
+      expect(navigation.goto.mock.calls).toEqual([]);
+
+      openNewIssue({ stay: true });
+      await expect.element(summaryBox()).toHaveFocus();
+      await userEvent.type(summaryBox(), 'And open');
+      await page.getByRole('button', { name: 'Other ways to create' }).click();
+      expect(page.getByRole('menuitem').elements()).toHaveLength(2);
+      await page.getByRole('menuitem', { name: 'Create and open', exact: true }).click();
+      await expect.element(dialog).not.toBeInTheDocument();
+      await vi.waitFor(() => {
+        expect(navigation.goto).toHaveBeenCalledWith('/issues/WEB-12');
+      }, NAVIGATES);
+    },
+  );
+
+  it('with `stay` on the page the menu starts with «Create and open», which opens the issue', async () => {
+    server();
+    await render(NewIssuePage, { stay: true });
+
+    await userEvent.type(summaryBox(), 'From a cell');
+    await page.getByRole('button', { name: 'Other ways to create' }).click();
+    expect(page.getByRole('menuitem').elements()).toHaveLength(2);
+    await page.getByRole('menuitem', { name: 'Create and open', exact: true }).click();
+    await vi.waitFor(() => {
+      expect(navigation.goto).toHaveBeenCalledWith('/issues/WEB-12');
+    }, NAVIGATES);
+  });
+
+  it('«Cancel» deletes the draft and leaves', async () => {
     const calls = server();
     await render(NewIssuePage, {});
 
     await userEvent.type(summaryBox(), 'Never mind');
-    await page.getByRole('button', { name: 'Cancel and delete' }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-    await expect.poll(() => navigation.goto.mock.calls.at(-1)?.[0]).toBe('/issues?project=WEB');
+    await expect
+      .poll(() => navigation.goto.mock.calls.at(-1)?.[0], NAVIGATES)
+      .toBe('/issues?project=WEB');
     expect(sent(calls).filter(([method]) => method === 'DELETE')).toEqual([
       ['DELETE', '/issues/900', undefined],
     ]);
@@ -622,5 +664,104 @@ describe('LNK-007, ISS-009: links of a new issue', () => {
       '/issues/900/links',
       { link_type: 4, side: 'target', issues: [501] },
     ]);
+  });
+});
+
+describe('D-082: the dialog takes the frame of the issue popup', () => {
+  it.skipIf(isPhone())('the same line, the same tile, the buttons under the texts', async () => {
+    server();
+    await render(NewIssueHost);
+    openNewIssue();
+    const dialog = page.getByRole('dialog', { name: 'New issue' });
+    await expect.element(summaryBox()).toBeVisible();
+    // The dialog opens with a short scale: measure its final frame.
+    await Promise.all(
+      dialog
+        .element()
+        .getAnimations()
+        .map((one) => one.finished.catch(() => undefined)),
+    );
+    const frame = dialog.element().getBoundingClientRect();
+    const must = <T>(value: T | null | undefined): T => {
+      if (value === null || value === undefined) throw new Error('missing element');
+      return value;
+    };
+    const at = (element: Element | null | undefined): DOMRect =>
+      must(element).getBoundingClientRect();
+    const near = (given: number, wanted: number): void => {
+      expect(given).toBeCloseTo(wanted, 0);
+    };
+
+    // As tall as the board's issue popup.
+    near(frame.height, Math.min(738, innerHeight - 64));
+
+    // The metadata line of the issue page: «Черновик» at its start, the corner at its end.
+    const strip = must(dialog.element().querySelector('.strip'));
+    near(at(strip).left - frame.left, 21);
+    near(at(strip).top - frame.top, 13);
+    expect(must(strip.querySelector('.draft')).textContent).toBe('Draft');
+    expect(strip.querySelector('.facts')).toBeNull();
+    // Idle, the line is the word alone; once something is typed the state follows it after a dot.
+    const state = must(strip.querySelector('[role="status"]'));
+    expect(state.textContent).toBe('');
+    expect(getComputedStyle(state, '::before').content).toBe('none');
+    await userEvent.type(summaryBox(), 'Two');
+    await vi.waitFor(() => {
+      expect(state.textContent.trim()).toBe('saved');
+    }, NAVIGATES);
+    expect(getComputedStyle(state, '::before').content).toBe('"·"');
+    await userEvent.keyboard('{Control>}{a}{/Control}{Backspace}');
+    // The corner's own controls, in order (the drafts menu's hidden confirmation is not shown).
+    const tail = must(strip.querySelector('.tail'));
+    const control = (one: Element): string => {
+      const button = one.matches('button') ? one : must(one.querySelector('button'));
+      return must(button.getAttribute('aria-label') ?? button.textContent.trim());
+    };
+    const controls = [...tail.children].filter((one) => one.checkVisibility());
+    expect(controls.map(control)).toEqual([
+      'Visible to everyone who sees the project',
+      'Drafts',
+      'Open as a page',
+      'Close',
+    ]);
+    near(frame.right - at(controls.at(-1)).right, 21);
+
+    // The texts start where the issue page's title does.
+    near(at(summaryBox().element()).left - frame.left, 21);
+    const main = must(summaryBox().element().closest('.main'));
+    // The texts scroll alone, with the room for their scrollbar kept.
+    const style = getComputedStyle(main);
+    expect(style.overflowY).toBe('auto');
+    expect(style.scrollbarGutter).toBe('stable');
+    expect(style.paddingInlineEnd).toBe('12px');
+
+    // The field panel: a tile as wide as the person's panel, from the line down to the padding.
+    const tile = must(page.getByRole('complementary', { name: 'Fields' }).element().parentElement);
+    near(at(tile).top - at(strip).bottom, 12);
+    near(at(tile).width, 288);
+    near(frame.right - at(tile).right, 21);
+    near(frame.bottom - at(tile).bottom, 21);
+    near(at(tile).left - at(main).right, 0);
+    expect(getComputedStyle(tile).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    setPreferencesForTests({ issue_panel_width: 220 });
+    await expect.poll(() => Math.round(at(tile).width)).toBe(352);
+    setPreferencesForTests({});
+
+    // The buttons end the main column at its start, under the texts, beside the tile.
+    const create = at(createButton().element());
+    near(create.left - frame.left, 21);
+    expect(create.top).toBeGreaterThanOrEqual(at(main).bottom);
+    near(frame.bottom - create.bottom, 21);
+    const buttons = must(createButton().element().closest('.buttons'));
+    expect(getComputedStyle(buttons).borderTopWidth).toBe('0px');
+    expect(buttons.parentElement).toBe(main.parentElement);
+
+    // No bar of its own: the visibility sits in the corner, not beside «Создать».
+    expect(
+      [...buttons.querySelectorAll('button')].some((one) =>
+        one.getAttribute('aria-label')?.startsWith('Visible to'),
+      ),
+    ).toBe(false);
+    await expectAccessible(dialog.element());
   });
 });

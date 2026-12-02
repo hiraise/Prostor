@@ -1,20 +1,22 @@
 //! Apply (plan §4.3): one transaction per issue, the operations in the fixed order — move
-//! first, then values, links, tags, visibility, boards, star, vote, the comment, delete and
-//! clone last — with the project's built-in behaviors inside the same transaction and one live
-//! publish. A failure rolls that issue back whole and becomes its result; across issues each
-//! stands alone. Silence skips the subscriber-notify rows (`issue.silent` in the project, the
-//! author check), never what the rules sent.
+//! first, then values, links, tags, visibility, boards, star, vote, the comment, the time entry
+//! of `log`, delete and clone last — with the project's built-in behaviors inside the same
+//! transaction and one live publish. A failure rolls that issue back whole and becomes its
+//! result; across issues each stands alone. Silence skips the subscriber-notify rows
+//! (`issue.silent` in the project, the author check), never what the rules sent.
 
 use crate::issues::values::ProjectFields;
 use prostor_domain::access::Access;
-use prostor_domain::issues::history::{ChangeKind, Origin};
+use prostor_domain::issues::history::{ChangeKind, Origin, Record};
 use prostor_domain::issues::rights::{self, VoteRefusal};
 use prostor_domain::links::{BuiltinType, Side};
+use prostor_domain::live::Change;
 use prostor_domain::validation::Problem;
 use prostor_domain::{FieldId, IssueId, SetId};
 use prostor_query::command::{CommandCode, Mode};
 use prostor_store::PgPool;
 use prostor_store::links;
+use prostor_store::time as list_store;
 use sqlx::PgConnection;
 
 use super::{ApplyInput, IssueOutcome, IssueProblem, Operation, Party, Planned, QuickFix};
@@ -38,6 +40,7 @@ pub(crate) async fn apply_issue(
     issue: IssueId,
     operations: &[Planned],
     input: &ApplyInput,
+    actions: &[crate::automation::action::Attached],
 ) -> IssueOutcome {
     let mut tx = match pool.begin().await {
         Ok(tx) => tx,
@@ -50,8 +53,24 @@ pub(crate) async fn apply_issue(
     };
     let mut batch = Batch::new();
     let mut ctx = Ctx::new(actor);
-    match within(&mut tx, &mut batch, &mut ctx, &applying, issue, operations).await {
+    match within(
+        pool, &mut tx, &mut batch, &mut ctx, &applying, issue, operations, actions,
+    )
+    .await
+    {
         Ok(()) => {
+            if let Err(error) = crate::automation::run(
+                pool,
+                &mut tx,
+                &mut batch,
+                &mut ctx.journal,
+                actor,
+                &mut ctx.messages,
+            )
+            .await
+            {
+                return refused(issue, error);
+            }
             if let Err(error) = batch.publish(&mut tx).await {
                 return refused(issue, error);
             }
@@ -75,22 +94,25 @@ pub(crate) async fn apply_issue(
 }
 
 /// Who applies and with what parameters: every operation's share of one call.
-struct Applying<'a> {
-    actor: &'a Access,
-    origin: Origin,
-    input: &'a ApplyInput,
+pub(crate) struct Applying<'a> {
+    pub(crate) actor: &'a Access,
+    pub(crate) origin: Origin,
+    pub(crate) input: &'a ApplyInput,
 }
 
 /// The issue's change, all of it or none: every writer runs inside the caller's transaction,
 /// the records of the operations join one history change, and the behaviors' records follow as
 /// their own (plan §3.5's join, one change per issue).
-async fn within(
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn within(
+    pool: &PgPool,
     conn: &mut PgConnection,
     batch: &mut Batch,
     ctx: &mut Ctx<'_>,
     call: &Applying<'_>,
     issue: IssueId,
     operations: &[Planned],
+    names_actions: &[crate::automation::action::Attached],
 ) -> std::result::Result<(), IssueProblem> {
     let actor = call.actor;
     let input = call.input;
@@ -111,9 +133,30 @@ async fn within(
                 if !applies_here(&fields, *field, *set) {
                     continue; // another target project's attachment of the same field name
                 }
-                let written = issues::set_field_locked(conn, actor, &issue, *field, change.clone())
+                let written = issues::set_field_locked(
+                    pool,
+                    conn,
+                    &mut ctx.journal,
+                    actor,
+                    &issue,
+                    *field,
+                    change.clone(),
+                )
+                .await
+                .map_err(failure)?;
+                if !written.is_empty() {
+                    issues::reselect_machines(
+                        pool,
+                        conn,
+                        batch,
+                        &mut ctx.journal,
+                        actor,
+                        &issue,
+                        &written.field,
+                    )
                     .await
                     .map_err(failure)?;
+                }
                 if !written.is_empty() {
                     own.extend(written.records.iter().cloned());
                     rules_said.extend(
@@ -145,6 +188,33 @@ async fn within(
                 {
                     own.push(record);
                 }
+            }
+            // CMD-022: the word's rule runs once, in this issue's transaction, as the invoking
+            // user — a false guard or a project the set no longer attaches skips the issue
+            // (the word was not offered for it), everything else fails it like any writer.
+            Operation::Action { module, set, .. } => {
+                let Some(attached) = names_actions
+                    .iter()
+                    .find(|found| found.rule.module == *module && found.rule.set == *set)
+                    .cloned()
+                else {
+                    continue;
+                };
+                crate::automation::action::run_within(
+                    pool,
+                    conn,
+                    batch,
+                    &mut ctx.journal,
+                    actor,
+                    &issue,
+                    &attached,
+                    input.action_input.clone(),
+                    input.silent,
+                    &mut ctx.messages,
+                    None,
+                )
+                .await
+                .map_err(failure)?;
             }
             Operation::Comment => {
                 let planted = comments::create_conn(
@@ -311,6 +381,7 @@ async fn within(
                 mode,
             } => {
                 let outcome = boards::cards::membership(
+                    pool,
                     conn,
                     batch,
                     ctx,
@@ -359,12 +430,50 @@ async fn within(
                     }
                     Ok(()) => {}
                 }
-                issues::set_vote_conn(conn, actor, &issue, *on)
+                issues::set_vote_conn(conn, actor, &issue, *on, &mut ctx.journal)
                     .await
                     .map_err(failure)?;
             }
+            // CMD-018: one entry by the actor, on this issue. Tracking off in this issue's
+            // project refuses the issue — the plan said so where every target is off.
+            Operation::Log(log) => {
+                let tracking = list_store::tracking(&mut *conn, issue.project_id)
+                    .await
+                    .map_err(|error| failure(error.into()))?;
+                if !tracking.enabled || tracking.spent_field_id.is_none() {
+                    return Err(IssueProblem {
+                        code: CommandCode::CmdWrongKind,
+                        detail: format!("time tracking is off in the project {}", project.name),
+                    });
+                }
+                let added = crate::time::entries::add_within(
+                    conn,
+                    actor,
+                    call.origin,
+                    &issue,
+                    &tracking,
+                    crate::time::entries::NewEntry {
+                        date: log.date,
+                        minutes: log.minutes,
+                        r#type: log.r#type,
+                        attributes: Vec::new(),
+                        author: actor.user(),
+                        description: log.text.clone(),
+                    },
+                )
+                .await
+                .map_err(failure)?;
+                // The entry is the record (TIME-034); a balance made before it is the system's
+                // own, silent; both reach their topic.
+                own.push(Record::time_added(added.id));
+                mentions.extend(added.mentions);
+                crate::time::entries::balance_history(conn, batch, &added.balances, actor.user())
+                    .await
+                    .map_err(failure)?;
+                batch.time_entry(added.id, Change::Created);
+            }
             Operation::Delete => {
-                issues::delete_conn(conn, batch, actor, call.origin, &issue)
+                issues::delete_conn(conn, batch, actor, call.origin, &issue, &mut ctx.journal)
                     .await
                     .map_err(failure)?;
             }
@@ -375,7 +484,7 @@ async fn within(
             }
         }
     }
-    issues::finish_change(conn, batch, &issue, who, &own, &mentions)
+    issues::finish_change(conn, batch, &issue, who, &own, &mentions, &mut ctx.journal)
         .await
         .map_err(failure)?;
     rules::finish(conn, batch, ctx, &issue, &rules_said)
@@ -395,8 +504,9 @@ async fn within(
 }
 
 /// The plan's order of application (§4.3): move first — later operations apply to the moved
-/// issue — then values, links, tags, visibility, boards, star, vote, the comment, and delete
-/// and clone last. Within one class, command order.
+/// issue — then values, links, tags, visibility, boards, star, vote, the comment, the time
+/// entry of `log` (step 2.4 plan §11), and delete and clone last. Within one class, command
+/// order.
 fn ordered(operations: &[Planned]) -> Vec<&Planned> {
     fn rank(planned: &Planned) -> u8 {
         let operation = &planned.operation;
@@ -409,9 +519,11 @@ fn ordered(operations: &[Planned]) -> Vec<&Planned> {
             Operation::Board { .. } => 5,
             Operation::Star { .. } => 6,
             Operation::Vote { .. } => 7,
-            Operation::Comment => 8,
-            Operation::Delete | Operation::Duplicate { .. } => 9,
-            Operation::Clone => 10,
+            Operation::Action { .. } => 8,
+            Operation::Comment => 9,
+            Operation::Log(_) => 10,
+            Operation::Delete | Operation::Duplicate { .. } => 11,
+            Operation::Clone => 12,
         }
     }
     let mut out: Vec<&Planned> = operations.iter().collect();

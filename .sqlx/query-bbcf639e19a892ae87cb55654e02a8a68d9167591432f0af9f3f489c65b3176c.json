@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into project_time_values (project_id, value_id)\n         select project_id, $2 from project_time_attributes where attribute_id = $1\n         on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bbcf639e19a892ae87cb55654e02a8a68d9167591432f0af9f3f489c65b3176c"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update scheduled_runs set last_state = $3 where module_id = $1 and project_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f4373f5fd6173d6bac59cacfa7e67cfde24181c7de384ccf92c524552368d63"
+}

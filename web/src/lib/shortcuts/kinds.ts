@@ -2,7 +2,7 @@
 // binding table (§4); tables are static data, one module per context in `tables/`.
 
 /** The page contexts beside `global` (§3). At most one is focused at a time. */
-export type ContextId = 'list' | 'issue' | 'editor' | 'dialog' | 'query';
+export type ContextId = 'list' | 'issue' | 'editor' | 'script' | 'dialog' | 'query';
 
 /**
  * The modifiers a combo needs. `primary` is ⌘ on Apple platforms and Ctrl elsewhere: matching

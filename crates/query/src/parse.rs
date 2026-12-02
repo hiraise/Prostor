@@ -287,6 +287,9 @@ impl Parser<'_> {
                     }
                     return Some(self.condition());
                 }
+                if self.opens_entry_group() {
+                    return Some(self.entry_group());
+                }
                 let atom = self.atom();
                 self.count_term(atom.span);
                 Some(Expr::Text(atom))
@@ -298,6 +301,34 @@ impl Parser<'_> {
                 Some(Expr::Error(span))
             }
         }
+    }
+
+    /// `запись (`: the unquoted word `entry` followed by `(`, with no colon, opens the
+    /// conditions on one entry (step 2.4 plan §10).
+    fn opens_entry_group(&self) -> bool {
+        self.kind(self.pos) == Some(TokenKind::Word)
+            && self.kind(self.pos + 1) == Some(TokenKind::LParen)
+            && words::keyword(&fold(self.slice(self.pos)), &[Kind::Attribute])
+                .is_some_and(|w| w.key == "entry")
+    }
+
+    /// `entry "(" expr ")"` as one condition whose single item is the group.
+    fn entry_group(&mut self) -> Expr {
+        let name = self.atom();
+        self.count_term(name.span);
+        let inner = self.group();
+        let span = Span::new(name.span.start, self.last_end());
+        let items = inner.map(|inner| Item {
+            excluded: false,
+            span: inner.span(),
+            kind: ItemKind::Group(Box::new(inner)),
+        });
+        Expr::Cond(Condition {
+            name,
+            op: Op::Is,
+            items: items.into_iter().collect(),
+            span,
+        })
     }
 
     fn group(&mut self) -> Option<Expr> {
@@ -541,6 +572,53 @@ mod tests {
             query.problems[0].span,
             Span::new(ok.len() + 1, ok.len() + 6)
         );
+    }
+
+    #[test]
+    fn qry_047_the_entry_group_parses_and_prints() {
+        use crate::print::print;
+        let q = parse("запись (автор: я тип: Разработка \"fix crash\")");
+        assert_eq!(codes("запись (автор: я тип: Разработка \"fix crash\")"), []);
+        assert_eq!(
+            q.outline(),
+            "(is 'запись' ((and (is 'автор' 'я') (is 'тип' 'Разработка') \"fix crash\")))"
+        );
+        let text = print(&q);
+        assert_eq!(text, "запись (автор: я тип: Разработка \"fix crash\")");
+        assert_eq!(parse(&text).outline(), q.outline());
+        // Negated from outside; `or` inside is the resolver's to refuse.
+        let q = parse("!entry (author: me or author: bob)");
+        assert_eq!(codes("!entry (author: me or author: bob)"), []);
+        assert_eq!(
+            q.outline(),
+            "(not (is 'entry' ((or (is 'author' 'me') (is 'author' 'bob')))))"
+        );
+        assert_eq!(print(&q), "!entry (author: me or author: bob)");
+        // A quoted name is data and a colon makes a list: neither opens the group.
+        assert_eq!(
+            parse("\"запись\" (автор: я)").outline(),
+            "(and \"запись\" (is 'автор' 'я'))"
+        );
+        assert_eq!(codes("запись: (автор: я)"), [ProblemCode::MissingValue]);
+        // An empty or unclosed group is the group's own problem.
+        assert_eq!(codes("запись ()"), [ProblemCode::EmptyGroup]);
+        assert_eq!(codes("запись (автор: я"), [ProblemCode::UnclosedGroup]);
+        assert_eq!(codes("перерасход: есть"), []);
+        assert_eq!(
+            parse("перерасход: есть").outline(),
+            "(is 'перерасход' 'есть')"
+        );
+        assert_eq!(parse("entry: none").outline(), "(is 'entry' 'none')");
+    }
+
+    #[test]
+    fn a_ge_prints_as_it_reads() {
+        use crate::print::print;
+        let text = "created >= 2026-01-01 votes <= 5";
+        let q = parse(text);
+        assert_eq!(codes(text), []);
+        assert_eq!(print(&q), text);
+        assert_eq!(parse(&print(&q)).outline(), q.outline());
     }
 
     #[test]

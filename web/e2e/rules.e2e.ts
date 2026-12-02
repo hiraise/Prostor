@@ -4,7 +4,11 @@
 // the issue's audience draws a warning. Then the 1.9b half: naming an original puts the duplicate's
 // state to «Duplicate» and a chain collapses to its root, which the toast says, while removing the
 // link reopens the issue; a scrum board assigns whoever drags an unassigned card; an issue is cloned
-// from its page and, as a draft, from the page and the list. Runs on a desktop and on a phone.
+// from its page and, as a draft, from the page and the list. Step 2.3d-2 adds the rule sets of a
+// project (AUT-025): one is attached, ordered, switched for this project only, detached, and its
+// package is uploaded back. Runs on a desktop and on a phone.
+import { writeFile } from 'node:fs/promises';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import type {
@@ -13,6 +17,9 @@ import type {
   Issue,
   IssueAnswer,
   Project,
+  ProjectRuleSetView,
+  ProjectRuleSetsView,
+  RuleSetView,
 } from '../src/lib/api/schema.gen.ts';
 import { ADMIN } from './accounts.ts';
 import { cardsOf, mouseDrag, touchDrag } from './boards.ts';
@@ -348,4 +355,175 @@ test('AUT-066: cloning from the page and the list', async ({ page }, testInfo) =
       (draft) => draft.project.id === project.id && draft.summary.includes('(copy)'),
     ),
   ).toHaveLength(2);
+});
+
+/** A set of two on-change rules, saved through the API as the editor saves them; their names
+ * make the default order alpha, zenith. */
+async function orderedSet(page: Page, stamp: string, title: string): Promise<RuleSetView> {
+  const made = await page.request.post('/api/v1/rule-sets', {
+    data: { machine_name: `ordered-${stamp.toLowerCase()}`, title },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const set = (await made.json()) as RuleSetView;
+  for (const name of ['zenith', 'alpha']) {
+    const saved = await page.request.put(`/api/v1/rule-sets/${String(set.id)}/modules/${name}`, {
+      data: {
+        kind: 'on-change',
+        text: `import { onChange } from 'prostor';
+export default onChange({
+  title: '${name}',
+  run(ctx) { console.log('${name}'); },
+});
+`,
+      },
+    });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+  }
+  return set;
+}
+
+test('AUT-025, AUT-026, AUT-028, AUT-030: the rule sets of a project', async ({
+  page,
+}, testInfo) => {
+  const phone = testInfo.project.name === 'phone';
+  const stamp = `${phone ? 'P' : 'D'}${String(Date.now()).slice(-6)}`;
+  const title = `Ordering ${stamp}`;
+  const toasts = page.getByRole('region', { name: 'Status messages' });
+  await signIn(page);
+  const api = page.request;
+
+  // Two blank projects and a set that is attached to neither.
+  const projects: Project[] = [];
+  for (const [name, key] of [
+    [`Sets ${stamp}`, `S${stamp}`],
+    [`Other sets ${stamp}`, `T${stamp}`],
+  ]) {
+    const made = await api.post('/api/v1/projects', {
+      data: { name, key, template: 'blank' },
+    });
+    expect(made.status()).toBe(201);
+    projects.push((await made.json()) as Project);
+  }
+  const [project, other] = projects;
+  if (!project || !other) throw new Error('the two projects were not made');
+  const set = await orderedSet(page, stamp, title);
+  const ofProject = async (id: number): Promise<ProjectRuleSetView[]> =>
+    (
+      (await (
+        await api.get(`/api/v1/projects/${String(id)}/rule-sets`)
+      ).json()) as ProjectRuleSetsView
+    ).items;
+
+  // AUT-025: the tab keeps its built-in rules and gains the empty group of rule sets.
+  await page.goto(`/projects/${project.key}/settings/rules`);
+  await expect(page.getByRole('heading', { level: 2, name: 'Rule sets' })).toBeVisible();
+  await expect(page.getByText('No rule set is attached')).toBeVisible();
+  await expect(page.getByRole('switch')).toHaveCount(9);
+
+  // An existing set is attached from the dialog.
+  await page.getByRole('button', { name: 'Attach rule set' }).click();
+  const picker = page.getByRole('dialog', { name: 'Attach rule set' });
+  await picker.getByLabel(/^Find a rule set/).fill(title);
+  await picker.getByRole('checkbox', { name: new RegExp(title) }).check();
+  await picker.getByRole('button', { name: 'Attach', exact: true }).click();
+  await expect(picker).toBeHidden();
+  const list = page.getByRole('list', { name: 'Attached rule sets' });
+  const row = list.getByRole('listitem').filter({ hasText: title });
+  await expect(row.getByText('Rules: 2')).toBeVisible();
+  await expect(toasts.getByText('The rule set is attached')).toBeVisible();
+
+  // AUT-026: the name opens the rules in the default order, by name. A mouse drags a rule; a
+  // finger and a keyboard move it to the top or to the bottom.
+  await row.getByRole('button', { name: title, exact: true }).click();
+  const panel = page.getByRole('dialog', { name: title });
+  const onChange = panel.getByRole('list', { name: 'On change' });
+  await expect(onChange.getByRole('listitem')).toHaveText(['alpha', 'zenith']);
+  if (phone) {
+    await panel.getByRole('button', { name: 'Move zenith to the top' }).click();
+  } else {
+    const grip = onChange.getByRole('listitem').filter({ hasText: 'zenith' }).locator('.grip');
+    const target = onChange.getByRole('listitem').filter({ hasText: 'alpha' });
+    // The side panel slides in when it opens: a point inside it is measured once it rests. `hover`
+    // waits for that and puts the mouse on the grip; a raw box taken earlier is already left.
+    await grip.hover();
+    const from = await grip.boundingBox();
+    const to = await target.boundingBox();
+    if (!from || !to) throw new Error('the rules have no place on the screen');
+    await page.mouse.down();
+    // The first move starts the drag, the next ones carry it over the upper half of the row.
+    await page.mouse.move(from.x + from.width / 2 + 8, from.y + from.height / 2 + 8);
+    await page.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect(onChange.getByRole('listitem')).toHaveText(['zenith', 'alpha']);
+  await expect(panel.getByRole('status')).toHaveText('The order is saved');
+  const places = (attached: ProjectRuleSetView | undefined): Record<string, number | null> =>
+    Object.fromEntries((attached?.modules ?? []).map((module) => [module.name, module.position]));
+  expect(places((await ofProject(project.id))[0])).toEqual({ zenith: 0, alpha: 1 });
+
+  // A switch changes the rule in this project only: the set joins the other project with both
+  // rules on, and stays so (AUT-020).
+  const joined = await api.post(`/api/v1/rule-sets/${String(set.id)}/projects`, {
+    data: { project: other.id },
+  });
+  expect(joined.status()).toBe(204);
+  const zenith = panel.getByRole('switch', { name: 'zenith' });
+  // The switch shows the choice before the server has it: the reload waits for the save's answer.
+  const turnedOff = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      response.url().includes(`/rule-sets/${String(set.id)}/projects/`) &&
+      response.ok(),
+  );
+  await zenith.click();
+  await turnedOff;
+  await expect(zenith).toHaveAttribute('aria-checked', 'false');
+  // The choice holds over a reload (AUT-028).
+  await page.reload();
+  await list.getByRole('button', { name: title, exact: true }).click();
+  await expect(panel.getByRole('switch', { name: 'zenith' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await expect(panel.getByRole('switch', { name: 'alpha' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  const states = (attached: ProjectRuleSetView | undefined): Record<string, boolean> =>
+    Object.fromEntries((attached?.modules ?? []).map((module) => [module.name, module.enabled]));
+  expect(states((await ofProject(project.id))[0])).toEqual({ zenith: false, alpha: true });
+  expect(states((await ofProject(other.id))[0])).toEqual({ zenith: true, alpha: true });
+
+  // The chosen sets come off.
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await row.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Detach', exact: true }).click();
+  await expect(page.getByText('No rule set is attached')).toBeVisible();
+  expect(await ofProject(project.id)).toEqual([]);
+
+  // AUT-030: the package is uploaded and attached at once. It is the set's own, taken before the
+  // set was renamed, so the upload also brings the old title back.
+  const exported = await api.get(`/api/v1/rule-sets/${String(set.id)}/export`);
+  expect(exported.ok()).toBeTruthy();
+  const renamed = await api.patch(`/api/v1/rule-sets/${String(set.id)}`, {
+    data: { title: `${title} renamed` },
+  });
+  expect(renamed.ok()).toBeTruthy();
+  const path = testInfo.outputPath('rule-set.zip');
+  await writeFile(path, await exported.body());
+  await page.locator('input[type="file"]').setInputFiles(path);
+  await expect(list.getByRole('button', { name: title, exact: true })).toBeVisible();
+  await expect(toasts.getByText(`Rule set “${title}” is uploaded and attached`)).toBeVisible();
+  const back = (await ofProject(project.id))[0];
+  expect(back?.title).toBe(title);
+
+  // AUT-001, AUT-112: a new set starts empty from the tab; its rules are written in the editor,
+  // which opens on the answer (a set without a rule cannot attach yet).
+  await page.getByRole('button', { name: 'Create a set' }).click();
+  const creating = page.getByRole('dialog', { name: 'Create a set' });
+  await creating.getByLabel(/^Name/).fill(`fresh-${stamp.toLowerCase()}`);
+  await creating.getByLabel(/^Title/).fill(`Fresh ${stamp}`);
+  await creating.getByRole('button', { name: 'Create a set' }).click();
+  await expect(page).toHaveURL(/\/admin\/automation\/\d+$/);
+  await expect(page.getByText(`Fresh ${stamp}`, { exact: true }).first()).toBeVisible();
 });

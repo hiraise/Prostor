@@ -228,6 +228,7 @@ async fn tag_records(pool: &PgPool, who: &Access, id: IssueId) -> usize {
             direction: Direction::Older,
             limit: 50,
             around_comment: None,
+            time: false,
         },
     )
     .await

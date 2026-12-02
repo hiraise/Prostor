@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update project_time_tracking\n         set estimation_field_id = case when estimation_field_id = $2 then null\n                                        else estimation_field_id end,\n             spent_field_id = case when spent_field_id = $2 then null\n                                  else spent_field_id end\n         where project_id = any($1) and $2 in (estimation_field_id, spent_field_id)\n         returning project_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "project_time_tracking",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5f8ba373a4e278141ec632d8bcf0de10e8d3cecdcd051e8f61300cc1e1e140c0"
+}

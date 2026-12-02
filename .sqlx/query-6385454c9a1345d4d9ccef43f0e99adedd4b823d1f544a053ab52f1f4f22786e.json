@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into time_entry_drafts (user_id, issue_id, records, updated_at)\n         values ($1, $2, $3, now())\n         on conflict (user_id, issue_id) do update set records = excluded.records,\n             updated_at = excluded.updated_at\n         returning id, user_id, issue_id, records, updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entry_drafts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entry_drafts",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "issue_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entry_drafts",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "records",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "time_entry_drafts",
+            "name": "records"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "time_entry_drafts",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6385454c9a1345d4d9ccef43f0e99adedd4b823d1f544a053ab52f1f4f22786e"
+}

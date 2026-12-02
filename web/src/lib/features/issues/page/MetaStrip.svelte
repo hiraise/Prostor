@@ -4,7 +4,10 @@
   // end the person's own marks: votes (ISS-030) and the star with the watcher count (ISS-032,
   // NTF-015); in the board popup the corner controls the page passes in (`corner`: «Открыть
   // страницей», the close button) join that end. On the full page the visibility lock sits beside
-  // «Изменить»; in the popup its control joins this corner.
+  // «Изменить»; in the popup its control joins this corner. The new-issue form passes `facts` —
+  // «Черновик» with the draft's save state in place of the reporter and the updater — and then the
+  // line shows no marks of its own: a draft gets votes and watchers as an issue, and its star sits
+  // beside the summary (D-082).
   // Votes and the star are toggles that show at once; one's own issue cannot be voted for, and the
   // button says why.
   import Star from '@lucide/svelte/icons/star';
@@ -29,8 +32,15 @@
   let {
     issue,
     corner,
+    facts,
     embedded = false,
-  }: { issue: Issue; corner?: Snippet; embedded?: boolean } = $props();
+  }: {
+    issue: Issue;
+    corner?: Snippet;
+    /** In place of the reporter and the last updater (a draft's save state). */
+    facts?: Snippet;
+    embedded?: boolean;
+  } = $props();
 
   const id = $props.id();
   const readable = $derived(issue.readable_id);
@@ -60,56 +70,62 @@
   {:else}
     <p class="id"><span class="draft">{m.draft()}</span></p>
   {/if}
-  <dl class="facts">
-    <div>
-      <dt>{m.reportedBy()}</dt>
-      <dd>
-        <PersonName person={issue.reporter} />
-        <Time value={issue.created_at} kind="relative" />
-      </dd>
-    </div>
-    {#if issue.updater}
-      <div class="updated">
-        <dt>{m.updatedBy()}</dt>
+  {#if facts}
+    {@render facts()}
+  {:else}
+    <dl class="facts">
+      <div>
+        <dt>{m.reportedBy()}</dt>
         <dd>
-          <PersonName person={issue.updater} />
-          <Time value={issue.updated_at} kind="relative" />
+          <PersonName person={issue.reporter} />
+          <Time value={issue.created_at} kind="relative" />
         </dd>
       </div>
-    {/if}
-  </dl>
+      {#if issue.updater}
+        <div class="updated">
+          <dt>{m.updatedBy()}</dt>
+          <dd>
+            <PersonName person={issue.updater} />
+            <Time value={issue.updated_at} kind="relative" />
+          </dd>
+        </div>
+      {/if}
+    </dl>
+  {/if}
   <div class="tail">
-    <button
-      type="button"
-      class={['toggle', { on: issue.voted }]}
-      aria-pressed={issue.voted}
-      aria-disabled={!issue.can.vote}
-      aria-describedby={issue.can.vote ? undefined : `${id}-vote-reason`}
-      {@attach tooltip(issue.can.vote ? m.vote() : voteReason)}
-      onclick={() => {
-        if (issue.can.vote) run(setVote(issue, !issue.voted));
-      }}
-    >
-      <ThumbsUp size={16} aria-hidden="true" />
-      <span class="sr-only">{m.vote()}</span>
-      <span aria-hidden="true">{issue.votes}</span>
-    </button>
-    <!-- The count is aria-hidden on the button; said in words beside it. -->
-    <span class="sr-only">{m.votes({ count: issue.votes })}</span>
-    <button
-      type="button"
-      class={['toggle star', { on: issue.starred }]}
-      aria-pressed={issue.starred}
-      {@attach tooltip(m.star())}
-      onclick={() => {
-        run(setStar(issue, !issue.starred));
-      }}
-    >
-      <Star size={16} aria-hidden="true" />
-      <span class="sr-only">{m.star()}</span>
-    </button>
-    <WatchersPopup {issue} />
-    {#if !issue.can.vote}<span class="sr-only" id="{id}-vote-reason">{voteReason}</span>{/if}
+    {#if !facts}
+      <button
+        type="button"
+        class={['toggle', { on: issue.voted }]}
+        aria-pressed={issue.voted}
+        aria-disabled={!issue.can.vote}
+        aria-describedby={issue.can.vote ? undefined : `${id}-vote-reason`}
+        {@attach tooltip(issue.can.vote ? m.vote() : voteReason)}
+        onclick={() => {
+          if (issue.can.vote) run(setVote(issue, !issue.voted));
+        }}
+      >
+        <ThumbsUp size={16} aria-hidden="true" />
+        <span class="sr-only">{m.vote()}</span>
+        <span aria-hidden="true">{issue.votes}</span>
+      </button>
+      <!-- The count is aria-hidden on the button; said in words beside it. -->
+      <span class="sr-only">{m.votes({ count: issue.votes })}</span>
+      <button
+        type="button"
+        class={['toggle star', { on: issue.starred }]}
+        aria-pressed={issue.starred}
+        {@attach tooltip(m.star())}
+        onclick={() => {
+          run(setStar(issue, !issue.starred));
+        }}
+      >
+        <Star size={16} aria-hidden="true" />
+        <span class="sr-only">{m.star()}</span>
+      </button>
+      <WatchersPopup {issue} />
+      {#if !issue.can.vote}<span class="sr-only" id="{id}-vote-reason">{voteReason}</span>{/if}
+    {/if}
     {@render corner?.()}
   </div>
 </div>
@@ -120,7 +136,7 @@
     flex-wrap: wrap;
     align-items: center;
     row-gap: var(--space-1);
-    column-gap: var(--space-1) var(--space-4);
+    column-gap: var(--space-4);
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }

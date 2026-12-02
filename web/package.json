@@ -1,6 +1,6 @@
 {
   "name": "prostor-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
@@ -25,7 +25,15 @@
     "api:check": "openapi-typescript src/lib/api/openapi.json --output src/lib/api/schema.gen.ts --root-types --root-types-no-schema-prefix --check"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "@lezer/highlight": "1.2.5",
     "@lucide/svelte": "1.61.0",
+    "codemirror": "6.0.2",
     "highlight.js": "11.12.0",
     "svelte": "5.57.2"
   },

@@ -6,6 +6,7 @@ pub mod accounts;
 pub mod admin;
 pub mod admin_mail;
 pub mod auth;
+pub mod automation;
 pub mod boards;
 pub mod bootstrap;
 pub mod cli;
@@ -40,6 +41,7 @@ pub mod setup;
 pub mod sharing;
 pub mod startup;
 pub mod throttle;
+pub mod time;
 pub mod users;
 pub mod web;
 
@@ -266,6 +268,76 @@ fn ready_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(projects::by_key))
         .routes(routes!(projects::get, projects::update, projects::delete))
         .routes(routes!(rules::list, rules::update))
+        .routes(routes!(time::list_attributes, time::create_attribute))
+        .routes(routes!(
+            time::get_attribute,
+            time::update_attribute,
+            time::delete_attribute
+        ))
+        .routes(routes!(time::attribute_impact))
+        .routes(routes!(time::archive_attribute))
+        .routes(routes!(time::restore_attribute))
+        .routes(routes!(time::add_value))
+        .routes(routes!(time::update_value, time::delete_value))
+        .routes(routes!(time::move_value))
+        .routes(routes!(time::archive_value))
+        .routes(routes!(time::restore_value))
+        .routes(routes!(time::value_impact))
+        .routes(routes!(
+            time::attribute_projects,
+            time::set_attribute_projects
+        ))
+        .routes(routes!(time::project_tracking, time::update_tracking))
+        .routes(routes!(time::tracking_impact))
+        .routes(routes!(
+            time::set_project_attributes,
+            time::create_project_attribute
+        ))
+        .routes(routes!(time::set_project_values, time::add_project_value))
+        .routes(routes!(
+            time::update_project_value,
+            time::delete_project_value
+        ))
+        .routes(routes!(time::project_value_impact))
+        .routes(routes!(time::across_entries))
+        // `routes!` takes the handlers of one path: the entries and the draft are two.
+        .routes(routes!(time::list_entries, time::add_entries))
+        .routes(routes!(time::entry_draft, time::save_entry_draft))
+        .routes(routes!(
+            time::get_entry,
+            time::update_entry,
+            time::delete_entry
+        ))
+        .routes(routes!(time::restore_entry))
+        .routes(routes!(time::batch_entries))
+        .routes(routes!(time::replace_entry_draft, time::delete_entry_draft))
+        .routes(routes!(automation::list, automation::create))
+        .routes(routes!(
+            automation::get,
+            automation::update,
+            automation::delete
+        ))
+        .routes(routes!(automation::put_module, automation::delete_module))
+        .routes(routes!(automation::attach, automation::patch_project))
+        .routes(routes!(automation::fix))
+        .routes(routes!(automation::detach))
+        .routes(routes!(automation::settings, automation::put_settings))
+        .routes(routes!(
+            automation::log,
+            automation::clear_log,
+            automation::restore
+        ))
+        .routes(routes!(automation::actions, automation::run_action))
+        .routes(routes!(automation::export))
+        .routes(routes!(automation::project_sets))
+        // The import reads one zip up to the package cap of AUT-030.
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(automation::import))
+                .layer(DefaultBodyLimit::max(
+                    (prostor_domain::automation::MAX_ARCHIVE + 64 * 1024) as usize,
+                )),
+        )
         .routes(routes!(projects::star, projects::unstar))
         .routes(routes!(projects::archive))
         .routes(routes!(projects::restore))

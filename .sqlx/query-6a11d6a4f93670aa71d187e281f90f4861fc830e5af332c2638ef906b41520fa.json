@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into rule_set_projects (rule_set_id, project_id, attached_by)\n         values ($1, $2, $3) on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a11d6a4f93670aa71d187e281f90f4861fc830e5af332c2638ef906b41520fa"
+}

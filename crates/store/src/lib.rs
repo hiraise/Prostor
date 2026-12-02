@@ -2,7 +2,8 @@
 //! settings, audit events, the job queue, accounts, sessions, tokens, groups, roles, role
 //! assignments, one-time links, projects and their teams, fields and value sets, issues with their
 //! values, history, tags, watchers and votes, comments and rendered texts, staged uploads and
-//! attachments, the live event log, the per-project rule toggles. Queries use sqlx
+//! attachments, the live event log, the per-project rule toggles, the lists a time entry may
+//! carry. Queries use sqlx
 //! compile-checked macros (conventions.md §2).
 
 pub mod access;
@@ -10,6 +11,7 @@ pub mod account_links;
 pub mod api_tokens;
 pub mod attachments;
 pub mod audit;
+pub mod automation;
 pub mod boards;
 pub mod bus;
 pub mod command_history;
@@ -36,6 +38,7 @@ pub mod sessions;
 pub mod settings;
 pub mod tags;
 pub mod teams;
+pub mod time;
 pub mod uploads;
 pub mod users;
 pub mod value_sets;

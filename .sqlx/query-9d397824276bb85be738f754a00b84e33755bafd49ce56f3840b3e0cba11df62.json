@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from rule_timers t\n           where not exists (\n               select 1 from rule_module_projects mp\n               join rule_modules m on m.id = mp.module_id\n               where mp.module_id = t.module_id and mp.project_id = t.project_id\n                 and mp.enabled and m.kind = 'state-machine')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9d397824276bb85be738f754a00b84e33755bafd49ce56f3840b3e0cba11df62"
+}

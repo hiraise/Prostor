@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update time_entries set project_id = $2 where issue_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d310ba415056a7919a629a07d581c59c6bc415a608777ba65b0bc282735a49a"
+}

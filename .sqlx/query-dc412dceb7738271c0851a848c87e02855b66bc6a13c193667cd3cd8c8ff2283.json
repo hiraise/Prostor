@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update rule_modules set kind = $3, text = $4, override_text = null,\n                                    start_disabled = $5, updated_by = $6, updated_at = now()\n             where rule_set_id = $1 and name = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc412dceb7738271c0851a848c87e02855b66bc6a13c193667cd3cd8c8ff2283"
+}

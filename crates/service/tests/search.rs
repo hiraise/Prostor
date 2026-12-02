@@ -2922,3 +2922,458 @@ async fn qry_058_the_assist_answers_the_check() {
             .any(|s| s.text == "\"In progress\"")
     );
 }
+
+// ---- 2.4b-2: time entries in queries (plan step 2.4 §10; QRY-047, QRY-048, TIME-026) ----
+
+use prostor_service::time::attributes::{self, ValueInput as TimeValue};
+use prostor_service::time::entries::{self, NewEntry};
+use prostor_service::time::tracking::{self, Change};
+use time::Month;
+
+/// A project with tracking on over «Estimate» and «Spent», the list «Billing», and entries on
+/// its issues. `first`: the admin on 3 November, no type, «fix crash» (30 minutes); `other` on
+/// 10 November, *Development* (30). `second`: the admin on 10 November, *Development*, «release
+/// notes», billing *Yes* (90). `third`: none. `fourth`: estimated at one day, 300 minutes of
+/// *Development* on 12 November and 300 of *Documentation* on 13 November — over the estimate.
+/// `fifth`: estimated at one day, 300 minutes without a type on 14 November. `plain` is an
+/// issue of a project without tracking.
+struct Timed {
+    admin: Access,
+    first: IssueId,
+    second: IssueId,
+    third: IssueId,
+    fourth: IssueId,
+    fifth: IssueId,
+    plain: IssueId,
+    billing: i64,
+    yes: i64,
+    development: i64,
+}
+
+async fn timed(pool: &PgPool) -> Timed {
+    let admin = admin(pool).await;
+    let home = project(pool, &admin, "Timed", "TIMED").await;
+    let other = create_user(pool, &admin, "other", "Other Person").await;
+    let new_field = |name: &'static str| AttachInput::New {
+        name: name.to_owned(),
+        kind: FieldKind::Duration,
+        multi: false,
+        aliases: vec![],
+    };
+    let estimate = project_fields::attach(pool, &admin, home, new_field("Estimate"))
+        .await
+        .unwrap()
+        .field
+        .id;
+    let spent = project_fields::attach(pool, &admin, home, new_field("Spent"))
+        .await
+        .unwrap()
+        .field
+        .id;
+    tracking::set(
+        pool,
+        &admin,
+        home,
+        Change {
+            enabled: Some(true),
+            estimation_field_id: Some(Some(estimate)),
+            spent_field_id: Some(Some(spent)),
+        },
+        tracking::get(pool, &admin, home).await.unwrap().version,
+    )
+    .await
+    .unwrap();
+    let lists = attributes::list(pool, &admin, None, 10).await.unwrap();
+    let builtin = lists
+        .into_iter()
+        .find(|row| row.attribute.is_builtin())
+        .unwrap()
+        .attribute
+        .id;
+    let work = attributes::get(pool, &admin, builtin).await.unwrap();
+    let typed = |name: &str| work.values.iter().find(|v| v.name == name).unwrap().id;
+    let development = typed("Development");
+    let documentation = typed("Documentation");
+    let billing = attributes::create(
+        pool,
+        &admin,
+        "Billing",
+        vec![
+            TimeValue {
+                name: "No".to_owned(),
+                color: 0,
+            },
+            TimeValue {
+                name: "Yes".to_owned(),
+                color: 11,
+            },
+        ],
+    )
+    .await
+    .unwrap();
+    let (billing, yes) = (
+        billing.attribute.id,
+        billing.values.iter().find(|v| v.name == "Yes").unwrap().id,
+    );
+    attributes::set_projects(pool, &admin, billing, vec![home])
+        .await
+        .unwrap();
+
+    let day = |d: u8| time::Date::from_calendar_date(2026, Month::November, d).unwrap();
+    let one_day = || Some(Input::Integer(480));
+    let first = make(pool, &admin, home, "First", &[]).await.issue.id;
+    let second = make(pool, &admin, home, "Second", &[]).await.issue.id;
+    let third = make(pool, &admin, home, "Third", &[]).await.issue.id;
+    let fourth = make(pool, &admin, home, "Fourth", &[(estimate, one_day())])
+        .await
+        .issue
+        .id;
+    let fifth = make(pool, &admin, home, "Fifth", &[(estimate, one_day())])
+        .await
+        .issue
+        .id;
+    let plain_project = project(pool, &admin, "Plain", "PLAIN").await;
+    let plain = make(pool, &admin, plain_project, "Plain one", &[])
+        .await
+        .issue
+        .id;
+
+    let me = admin.user();
+    let record = |date: time::Date,
+                  author: UserId,
+                  r#type: Option<i64>,
+                  description: Option<&str>,
+                  held: Vec<(i64, i64)>| NewEntry {
+        date,
+        minutes: 30,
+        r#type,
+        attributes: held,
+        author,
+        description: description.map(str::to_owned),
+    };
+    entries::add(
+        pool,
+        &admin,
+        WEB,
+        first,
+        vec![
+            record(day(3), me, None, Some("fix crash"), Vec::new()),
+            record(day(10), other, Some(development), None, Vec::new()),
+        ],
+    )
+    .await
+    .unwrap();
+    entries::add(
+        pool,
+        &admin,
+        WEB,
+        second,
+        vec![NewEntry {
+            minutes: 90,
+            ..record(
+                day(10),
+                me,
+                Some(development),
+                Some("release notes"),
+                vec![(billing, yes)],
+            )
+        }],
+    )
+    .await
+    .unwrap();
+    entries::add(
+        pool,
+        &admin,
+        WEB,
+        fourth,
+        vec![
+            NewEntry {
+                minutes: 300,
+                ..record(day(12), me, Some(development), None, Vec::new())
+            },
+            NewEntry {
+                minutes: 300,
+                ..record(day(13), me, Some(documentation), None, Vec::new())
+            },
+        ],
+    )
+    .await
+    .unwrap();
+    entries::add(
+        pool,
+        &admin,
+        WEB,
+        fifth,
+        vec![NewEntry {
+            minutes: 300,
+            ..record(day(14), me, None, None, Vec::new())
+        }],
+    )
+    .await
+    .unwrap();
+    Timed {
+        admin,
+        first,
+        second,
+        third,
+        fourth,
+        fifth,
+        plain,
+        billing,
+        yes,
+        development,
+    }
+}
+
+#[tokio::test]
+async fn qry_047_entries_and_one_group_on_one_entry() {
+    let db = TestDb::new().await;
+    let pool = db.pool();
+    let t = timed(pool).await;
+    let (admin, first, second, third, fourth, fifth, plain) = (
+        &t.admin, t.first, t.second, t.third, t.fourth, t.fifth, t.plain,
+    );
+    // Has entries, in either language.
+    for text in ["запись: есть", "entry: any"] {
+        let found = sorted(vec![first, second, fourth, fifth]);
+        assert_eq!(set(pool, admin, text).await, found, "{text}");
+    }
+    for text in ["запись: нет", "entry: none"] {
+        let found = sorted(vec![third, plain]);
+        assert_eq!(set(pool, admin, text).await, found, "{text}");
+    }
+    // One entry meets every condition: two entries that each meet one do not.
+    assert_eq!(
+        set(pool, admin, "запись (автор: я дата: 2026-11-10)").await,
+        vec![second]
+    );
+    assert_eq!(
+        set(pool, admin, "entry (author: other type: Development)").await,
+        vec![first]
+    );
+    // Lists are any of; `нет` and `есть` ask the type.
+    for text in ["запись (тип: нет)", "entry (type: none)"] {
+        let found = sorted(vec![first, fifth]);
+        assert_eq!(set(pool, admin, text).await, found, "{text}");
+    }
+    for text in ["запись (тип: есть)", "entry (type: any)"] {
+        let found = sorted(vec![first, second, fourth]);
+        assert_eq!(set(pool, admin, text).await, found, "{text}");
+    }
+    assert_eq!(
+        set(pool, admin, "запись (тип: Development, Documentation)").await,
+        sorted(vec![first, second, fourth])
+    );
+    // Dates: ranges, lists and comparisons on the author's calendar day.
+    assert_eq!(
+        set(pool, admin, "запись (дата: 2026-11-01..2026-11-03)").await,
+        vec![first]
+    );
+    assert_eq!(
+        set(pool, admin, "запись (дата: 2026-11-03, 2026-11-14)").await,
+        sorted(vec![first, fifth])
+    );
+    assert_eq!(
+        set(pool, admin, "entry (date: 2026-11-12..)").await,
+        sorted(vec![fourth, fifth])
+    );
+    assert_eq!(
+        set(pool, admin, "запись (дата: сегодня)").await,
+        Vec::<IssueId>::new()
+    );
+    // The description: a word, a phrase, a bare word.
+    assert_eq!(
+        set(pool, admin, "запись (текст: \"fix crash\")").await,
+        vec![first]
+    );
+    assert_eq!(
+        set(pool, admin, "entry (text: release)").await,
+        vec![second]
+    );
+    assert_eq!(
+        set(pool, admin, "запись (release notes)").await,
+        vec![second]
+    );
+    // Negated from the outside.
+    assert_eq!(
+        set(pool, admin, "!запись (тип: Development)").await,
+        sorted(vec![third, plain, fifth])
+    );
+    // Only `and` joins inside; the other names are the issues' own.
+    for text in [
+        "запись (автор: я or автор: other)",
+        "запись (!автор: я)",
+        "запись (не автор: я)",
+    ] {
+        let codes = refused(pool, admin, text).await;
+        assert_eq!(codes, [ProblemCode::EntryGroupOp], "{text}");
+    }
+    for (text, code) in [
+        ("запись (State: Open)", ProblemCode::UnknownAttribute),
+        ("запись (тип: Bug)", ProblemCode::UnknownValue),
+        ("запись: foo", ProblemCode::UnknownValue),
+        ("запись > 1", ProblemCode::WrongOperator),
+        ("overrun: maybe", ProblemCode::UnknownValue),
+        // Outside a group `дата` is no word of the language.
+        ("date: today", ProblemCode::UnknownAttribute),
+    ] {
+        let codes = refused(pool, admin, text).await;
+        assert_eq!(codes, [code], "{text}");
+    }
+}
+
+#[tokio::test]
+async fn qry_048_durations_and_the_overrun() {
+    let db = TestDb::new().await;
+    let pool = db.pool();
+    let t = timed(pool).await;
+    let admin = &t.admin;
+    // A day is the configured one, eight hours; the words come in either language.
+    for text in ["Estimate: 1д", "Estimate: 8ч", "Estimate: 480м"] {
+        let found = sorted(vec![t.fourth, t.fifth]);
+        assert_eq!(set(pool, admin, text).await, found, "{text}");
+    }
+    // The spent field is the sum of the entries: 60 and 90 minutes.
+    assert_eq!(
+        set(pool, admin, "Spent: 1ч..2ч").await,
+        sorted(vec![t.first, t.second])
+    );
+    // An open end.
+    assert_eq!(
+        set(pool, admin, "Estimate: 8ч1м..").await,
+        Vec::<IssueId>::new()
+    );
+    assert_eq!(
+        set(pool, admin, "Estimate: 8ч..").await,
+        sorted(vec![t.fourth, t.fifth])
+    );
+    // The overrun: spent above the estimate in a project that tracks both.
+    assert_eq!(set(pool, admin, "перерасход: есть").await, vec![t.fourth]);
+    assert_eq!(set(pool, admin, "overrun: any").await, vec![t.fourth]);
+    // Everything else has none, the project without tracking included.
+    let calm = sorted(vec![t.first, t.second, t.third, t.fifth, t.plain]);
+    assert_eq!(set(pool, admin, "перерасход: нет").await, calm);
+    assert_eq!(set(pool, admin, "overrun: none").await, calm);
+}
+
+/// TIME-026, the query half: a value of a list is searchable by the list's name, and a saved
+/// search follows the renames of the list and its values.
+#[tokio::test]
+async fn time_026_a_value_is_searchable_and_a_saved_search_follows_renames() {
+    use prostor_service::saved_searches;
+    let db = TestDb::new().await;
+    let pool = db.pool();
+    let t = timed(pool).await;
+    let admin = &t.admin;
+    assert_eq!(
+        set(pool, admin, "запись (Billing: Yes)").await,
+        vec![t.second]
+    );
+    assert_eq!(
+        set(pool, admin, "запись (billing: yes)").await,
+        vec![t.second]
+    );
+    assert_eq!(
+        set(pool, admin, "запись (Billing: any)").await,
+        vec![t.second]
+    );
+    assert_eq!(
+        set(pool, admin, "запись (Billing: нет)").await,
+        sorted(vec![t.first, t.fourth, t.fifth])
+    );
+
+    let saved = saved_searches::create(
+        pool,
+        admin,
+        "Billed development",
+        "запись (Billing: Yes тип: Development)",
+    )
+    .await
+    .unwrap();
+    for (sql, id) in [
+        (
+            "update time_attributes set name = 'Invoice' where id = $1",
+            t.billing,
+        ),
+        (
+            "update time_attribute_values set name = 'Paid' where id = $1",
+            t.yes,
+        ),
+        (
+            "update time_attribute_values set name = 'Dev work' where id = $1",
+            t.development,
+        ),
+    ] {
+        sqlx::query(sql).bind(id).execute(pool).await.unwrap();
+    }
+    let again = saved_searches::get(pool, admin, saved.row.id)
+        .await
+        .unwrap();
+    assert_eq!(again.text, "запись (Invoice: Paid тип: \"Dev work\")");
+    assert!(again.problems.is_empty());
+    assert_eq!(set(pool, admin, &again.text).await, vec![t.second]);
+
+    // A value that is gone keeps its words and is reported.
+    sqlx::query("delete from time_attribute_values where id = $1")
+        .bind(t.yes)
+        .execute(pool)
+        .await
+        .unwrap();
+    let gone = saved_searches::get(pool, admin, saved.row.id)
+        .await
+        .unwrap();
+    assert_eq!(gone.text, "запись (Invoice: Yes тип: \"Dev work\")");
+    assert_eq!(gone.problems.len(), 1);
+    assert!(gone.problems[0].code == ProblemCode::DeletedReference);
+}
+
+/// The words the assist offers with the caret at the end of `text`.
+async fn offered_at_end(pool: &PgPool, viewer: &Access, text: &str) -> Vec<String> {
+    assist::query(pool, viewer, text, text.len(), None, None)
+        .await
+        .unwrap()
+        .suggestions
+        .into_iter()
+        .map(|s| s.text)
+        .collect()
+}
+
+#[tokio::test]
+async fn qry_047_the_assist_inside_the_group() {
+    let db = TestDb::new().await;
+    let pool = db.pool();
+    let t = timed(pool).await;
+    let admin = &t.admin;
+    // A name inside the group: the entry's four names and the lists of the projects.
+    let names = offered_at_end(pool, admin, "запись (").await;
+    for name in [
+        "author",
+        "автор",
+        "date",
+        "дата",
+        "type",
+        "тип",
+        "text",
+        "текст",
+        "Billing",
+    ] {
+        assert!(names.contains(&name.to_owned()), "{name}: {names:?}");
+    }
+    // The values of a list, the work type's values, then `нет`.
+    let typed = offered_at_end(pool, admin, "entry (тип: ").await;
+    for value in ["Development", "Documentation", "Testing", "нет", "none"] {
+        assert!(typed.contains(&value.to_owned()), "{value}: {typed:?}");
+    }
+    let billed = offered_at_end(pool, admin, "запись (Billing: ").await;
+    assert!(
+        billed.contains(&"Yes".to_owned()) && billed.contains(&"нет".to_owned()),
+        "{billed:?}"
+    );
+    // `есть` and `нет` after the two new words of the query.
+    for text in ["запись: ", "entry: ", "перерасход: ", "overrun: "] {
+        let words = offered_at_end(pool, admin, text).await;
+        for word in ["есть", "any", "нет", "none"] {
+            assert!(words.contains(&word.to_owned()), "{text}{word}: {words:?}");
+        }
+    }
+}

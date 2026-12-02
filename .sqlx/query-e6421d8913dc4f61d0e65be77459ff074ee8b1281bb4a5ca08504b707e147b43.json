@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select type_id from time_entries where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "type_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entries",
+            "name": "type_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e6421d8913dc4f61d0e65be77459ff074ee8b1281bb4a5ca08504b707e147b43"
+}

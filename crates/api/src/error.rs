@@ -51,6 +51,8 @@ pub enum ErrorCode {
     LinkTypeLocked,
     /// 409: the issue already has a parent of this hierarchy link type (LNK-013).
     ParentTaken,
+    /// 409: the project does not track time, or its spent field is not chosen.
+    TimeTrackingOff,
     /// 409: the link would make an issue its own ancestor (LNK-013).
     LinkCycle,
     /// 409: the type cannot become a hierarchy: some issues have several sources of it or its
@@ -62,6 +64,8 @@ pub enum ErrorCode {
     GravatarUnavailable,
     /// 413: the request body is too large.
     PayloadTooLarge,
+    /// 413: an imported automation package is over a cap (AUT-030).
+    AutPackageTooLarge,
     /// 415: the request body is not JSON.
     UnsupportedMediaType,
     /// 429: too many requests; retry later.

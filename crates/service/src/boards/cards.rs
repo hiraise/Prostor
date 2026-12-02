@@ -134,7 +134,9 @@ async fn rank_between(
 
 /// Sets the column field to the column's value; answers the history records.
 async fn set_column(
+    pool: &PgPool,
     conn: &mut PgConnection,
+    journal: &mut crate::automation::Journal,
     actor: &Access,
     board: &BoardRow,
     issue: &Issue,
@@ -153,7 +155,9 @@ async fn set_column(
         .column_field_id
         .ok_or_else(|| Error::field("column", Problem::Invalid, "no such column"))?;
     set_field_locked(
+        pool,
         conn,
+        journal,
         actor,
         issue,
         field,
@@ -280,7 +284,9 @@ async fn plan_for(
 /// for the behaviors to hear (§3.5), the field writes it made — a query board's cell create is a
 /// field change like any other.
 async fn apply(
+    pool: &PgPool,
     conn: &mut PgConnection,
+    journal: &mut crate::automation::Journal,
     actor: &Access,
     issue: &Issue,
     steps: &[Step],
@@ -297,13 +303,22 @@ async fn apply(
                 } else {
                     FieldChange::Set(Some(Input::Integer(value)))
                 };
-                let written = set_field_locked(conn, actor, issue, field, change).await?;
+                let written =
+                    set_field_locked(pool, conn, journal, actor, issue, field, change).await?;
                 records.extend(written.records.iter().cloned());
                 writes.push(written);
             }
             Step::Clear { field } => {
-                let written =
-                    set_field_locked(conn, actor, issue, field, FieldChange::Set(None)).await?;
+                let written = set_field_locked(
+                    pool,
+                    conn,
+                    journal,
+                    actor,
+                    issue,
+                    field,
+                    FieldChange::Set(None),
+                )
+                .await?;
                 records.extend(written.records.iter().cloned());
                 writes.push(written);
             }
@@ -420,10 +435,34 @@ pub async fn add(
     if let Some(setup) = &setup
         && super::lanes::is_lane(&mut tx, setup, issue.id).await?
     {
-        super::lanes::join_as_lane(&mut tx, actor, origin, &board, &sprint, &issue).await?;
+        let mut lane_batch = Batch::new();
+        super::lanes::join_as_lane(
+            &mut tx,
+            &mut lane_batch,
+            actor,
+            origin,
+            &board,
+            &sprint,
+            &issue,
+            &mut ctx.journal,
+        )
+        .await?;
         if card.subtasks {
-            join_subtasks(&mut tx, &mut ctx, actor, origin, &board, &sprint, issue.id).await?;
+            join_subtasks(
+                pool, &mut tx, &mut ctx, actor, origin, &board, &sprint, issue.id,
+            )
+            .await?;
         }
+        crate::automation::run(
+            pool,
+            &mut tx,
+            &mut lane_batch,
+            &mut ctx.journal,
+            actor,
+            &mut ctx.messages,
+        )
+        .await?;
+        lane_batch.publish(&mut tx).await?;
         tx.commit().await?;
         let done = placed(pool, actor, board_id, sprint_id, issue.id).await?;
         return Ok(crate::rules::Answer {
@@ -433,12 +472,21 @@ pub async fn add(
     }
     let mut batch = Batch::new();
     join_card(
-        &mut tx, &mut batch, &mut ctx, actor, origin, &board, &sprint, &issue, &card,
+        pool, &mut tx, &mut batch, &mut ctx, actor, origin, &board, &sprint, &issue, &card,
     )
     .await?;
     if let (Some(setup), Some(lane)) = (&setup, card.lane.as_deref()) {
         let moved = super::lanes::set_lane(
-            &mut tx, &mut batch, actor, origin, setup, &issue, None, lane,
+            pool,
+            &mut tx,
+            &mut batch,
+            actor,
+            origin,
+            setup,
+            &issue,
+            None,
+            lane,
+            &mut ctx.journal,
         )
         .await?;
         // The lane's field writes are field changes the behaviors hear, like the column's.
@@ -456,10 +504,28 @@ pub async fn add(
         }
         if !moved.records.is_empty() {
             let who = author(actor, origin, false, issue.project_id)?;
-            finish_change(&mut tx, &mut batch, &issue, who, &moved.records, &[]).await?;
+            finish_change(
+                &mut tx,
+                &mut batch,
+                &issue,
+                who,
+                &moved.records,
+                &[],
+                &mut ctx.journal,
+            )
+            .await?;
         }
         settle(&mut tx, &mut batch, &mut ctx, &issue, &rule_records).await?;
     }
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     let done = placed(pool, actor, board_id, sprint_id, issue.id).await?;
@@ -473,6 +539,7 @@ pub async fn add(
 /// asked, setting the column; an issue in the sprint already stays as it is.
 #[allow(clippy::too_many_arguments)]
 async fn join_card(
+    pool: &PgPool,
     tx: &mut PgConnection,
     batch: &mut Batch,
     ctx: &mut Ctx<'_>,
@@ -496,7 +563,16 @@ async fn join_card(
     let mut rule_records = Vec::new();
     let mut records = match card.column {
         Some(column) => {
-            let written = set_column(&mut *tx, actor, board, issue, column).await?;
+            let written = set_column(
+                pool,
+                &mut *tx,
+                &mut ctx.journal,
+                actor,
+                board,
+                issue,
+                column,
+            )
+            .await?;
             hear(&mut *tx, batch, ctx, issue, &written, &mut rule_records).await?;
             written.records
         }
@@ -510,7 +586,7 @@ async fn join_card(
         Some(&place(b, sprint)),
     ));
     let who = author(actor, origin, false, issue.project_id)?;
-    finish_change(&mut *tx, batch, issue, who, &records, &[]).await?;
+    finish_change(&mut *tx, batch, issue, who, &records, &[], &mut ctx.journal).await?;
     settle(&mut *tx, batch, ctx, issue, &rule_records).await?;
     batch.issue_on_board(issue.id, Change::Updated, board_id);
     Ok(())
@@ -518,7 +594,9 @@ async fn join_card(
 
 /// The subtasks of a parent lane join the sprint as cards (BRD-096): those of board projects the
 /// actor may update, at most [`SUBTASKS_MAX`]; others are left where they are.
+#[allow(clippy::too_many_arguments)]
 async fn join_subtasks(
+    pool: &PgPool,
     tx: &mut PgConnection,
     ctx: &mut Ctx<'_>,
     actor: &Access,
@@ -553,7 +631,7 @@ async fn join_subtasks(
             ..NewCard::default()
         };
         join_card(
-            &mut *tx, &mut batch, ctx, actor, origin, board, sprint, &issue, &card,
+            pool, &mut *tx, &mut batch, ctx, actor, origin, board, sprint, &issue, &card,
         )
         .await?;
     }
@@ -581,10 +659,28 @@ async fn add_by_query(
     let steps = plan_for(&mut tx, actor, &board, &issue, &filter).await?;
     let mut sp = sqlx::Connection::begin(&mut *tx).await?;
     let mut plan_writes = Vec::new();
-    let mut records = apply(&mut sp, actor, &issue, &steps, &mut plan_writes).await?;
+    let mut records = apply(
+        pool,
+        &mut sp,
+        &mut ctx.journal,
+        actor,
+        &issue,
+        &steps,
+        &mut plan_writes,
+    )
+    .await?;
     let mut column_written = None;
     if let Some(column) = card.column {
-        let written = set_column(&mut sp, actor, &board, &issue, column).await?;
+        let written = set_column(
+            pool,
+            &mut sp,
+            &mut ctx.journal,
+            actor,
+            &board,
+            &issue,
+            column,
+        )
+        .await?;
         records.extend(written.records.iter().cloned());
         column_written = Some(written);
     }
@@ -627,7 +723,16 @@ async fn add_by_query(
     }
     if !records.is_empty() {
         let who = author(actor, origin, false, issue.project_id)?;
-        finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+        finish_change(
+            &mut tx,
+            &mut batch,
+            &issue,
+            who,
+            &records,
+            &[],
+            &mut ctx.journal,
+        )
+        .await?;
     }
     settle(&mut tx, &mut batch, ctx, &issue, &rule_records).await?;
     batch.issue_on_board(issue.id, Change::Updated, board.full.board.id);
@@ -695,7 +800,16 @@ pub async fn move_card(
     }
     let mut batch = Batch::new();
     let mut rule_records = Vec::new();
-    let written = set_column(&mut tx, actor, &board, &issue, to.column).await?;
+    let written = set_column(
+        pool,
+        &mut tx,
+        &mut ctx.journal,
+        actor,
+        &board,
+        &issue,
+        to.column,
+    )
+    .await?;
     hear(
         &mut tx,
         &mut batch,
@@ -711,6 +825,7 @@ pub async fn move_card(
             cards_of(&mut tx, actor, &board, Some(&sprint), &lens, &[issue_id]).await?;
         let from = found.pop().flatten().and_then(|c| c.lane);
         let moved = super::lanes::set_lane(
+            pool,
             &mut tx,
             &mut batch,
             actor,
@@ -719,6 +834,7 @@ pub async fn move_card(
             &issue,
             from.as_deref(),
             lane,
+            &mut ctx.journal,
         )
         .await?;
         // The lane's field writes are field changes the behaviors hear, like the column's.
@@ -748,7 +864,16 @@ pub async fn move_card(
     if !records.is_empty() || relinked {
         if !records.is_empty() {
             let who = author(actor, origin, false, issue.project_id)?;
-            finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+            finish_change(
+                &mut tx,
+                &mut batch,
+                &issue,
+                who,
+                &records,
+                &[],
+                &mut ctx.journal,
+            )
+            .await?;
         }
         settle(&mut tx, &mut batch, &mut ctx, &issue, &rule_records).await?;
         batch.issue_on_board(issue_id, Change::Updated, board_id);
@@ -795,8 +920,27 @@ pub async fn remove(
         .collect();
     let who = author(actor, origin, false, issue.project_id)?;
     let mut batch = Batch::new();
-    finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+    let mut journal = crate::automation::Journal::new();
+    finish_change(
+        &mut tx,
+        &mut batch,
+        &issue,
+        who,
+        &records,
+        &[],
+        &mut journal,
+    )
+    .await?;
     batch.issue_on_board(issue_id, Change::Updated, board_id);
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut Vec::new(),
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     Ok(())
@@ -816,6 +960,7 @@ pub(crate) enum Membership {
 /// (BRD-034); a removal without a sprint leaves every sprint of the board.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn membership(
+    pool: &PgPool,
     conn: &mut PgConnection,
     batch: &mut Batch,
     ctx: &mut Ctx<'_>,
@@ -869,17 +1014,32 @@ pub(crate) async fn membership(
             ));
         }
         if is_query(&board) {
-            return add_by_query_conn(conn, batch, ctx, actor, origin, &board, &sprint, issue)
-                .await;
+            return add_by_query_conn(
+                pool, conn, batch, ctx, actor, origin, &board, &sprint, issue,
+            )
+            .await;
         }
         let setup = super::lanes::setup(conn, &board, time::OffsetDateTime::now_utc()).await?;
         if let Some(setup) = &setup
             && super::lanes::is_lane(conn, setup, issue.id).await?
         {
-            super::lanes::join_as_lane(conn, actor, origin, &board, &sprint, issue).await?;
+            let mut lane_batch = Batch::new();
+            super::lanes::join_as_lane(
+                conn,
+                &mut lane_batch,
+                actor,
+                origin,
+                &board,
+                &sprint,
+                issue,
+                &mut ctx.journal,
+            )
+            .await?;
+            lane_batch.publish(conn).await?;
             return Ok(Membership::Done);
         }
         join_card(
+            pool,
             conn,
             batch,
             ctx,
@@ -931,6 +1091,7 @@ pub(crate) async fn membership(
         author(actor, origin, false, issue.project_id)?,
         &records,
         &[],
+        &mut ctx.journal,
     )
     .await?;
     batch.issue_on_board(issue.id, Change::Updated, board_id);
@@ -941,6 +1102,7 @@ pub(crate) async fn membership(
 /// board query (BRD-028), in a savepoint, with the behaviors hearing them (§3.5).
 #[allow(clippy::too_many_arguments)]
 async fn add_by_query_conn(
+    pool: &PgPool,
     conn: &mut PgConnection,
     batch: &mut Batch,
     ctx: &mut Ctx<'_>,
@@ -955,7 +1117,16 @@ async fn add_by_query_conn(
     let steps = plan_for(conn, actor, board, issue, &filter).await?;
     let mut sp = sqlx::Connection::begin(&mut *conn).await?;
     let mut writes = Vec::new();
-    let records = apply(&mut sp, actor, issue, &steps, &mut writes).await?;
+    let records = apply(
+        pool,
+        &mut sp,
+        &mut ctx.journal,
+        actor,
+        issue,
+        &steps,
+        &mut writes,
+    )
+    .await?;
     let (mut shown, _) = cards_of(&mut sp, actor, board, Some(sprint), &lens, &[issue.id]).await?;
     if shown.pop().flatten().is_none() {
         return Err(Error::Refused(Failure::Unsettable.message().into()));
@@ -973,6 +1144,7 @@ async fn add_by_query_conn(
             author(actor, origin, false, issue.project_id)?,
             &records,
             &[],
+            &mut ctx.journal,
         )
         .await?;
     }

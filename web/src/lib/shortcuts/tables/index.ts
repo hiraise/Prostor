@@ -7,6 +7,7 @@ import { editorTable } from './editor.ts';
 import { globalTable } from './global.ts';
 import { issueTable } from './issue.ts';
 import { listTable } from './list.ts';
+import { scriptTable } from './script.ts';
 import { queryTable } from './query.ts';
 
 export { dialogTable } from './dialog.ts';
@@ -14,15 +15,24 @@ export { editorTable } from './editor.ts';
 export { globalTable } from './global.ts';
 export { issueTable } from './issue.ts';
 export { listTable } from './list.ts';
+export { scriptTable } from './script.ts';
 export { queryTable } from './query.ts';
 
-export const contextIds: readonly ContextId[] = ['list', 'issue', 'editor', 'dialog', 'query'];
+export const contextIds: readonly ContextId[] = [
+  'list',
+  'issue',
+  'editor',
+  'script',
+  'dialog',
+  'query',
+];
 
 export const tables: Tables = {
   global: globalTable,
   list: listTable,
   issue: issueTable,
   editor: editorTable,
+  script: scriptTable,
   dialog: dialogTable,
   query: queryTable,
 };

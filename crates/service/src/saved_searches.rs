@@ -404,6 +404,7 @@ async fn bind_with(
             now: jiff::Timestamp::now(),
             zone: jiff::tz::TimeZone::UTC,
         },
+        schedule: crate::time::schedule(&mut *conn).await?,
         private_readable: Projects::All,
         scope,
         hide_resolved: false,
@@ -446,6 +447,8 @@ async fn described(
         refs.issues.extend(r.issues);
         refs.boards.extend(r.boards);
         refs.sprints.extend(r.sprints);
+        refs.time_attributes.extend(r.time_attributes);
+        refs.time_values.extend(r.time_values);
     }
     let read = viewer.projects_with(Permission::IssueRead);
     let reader = prostor_store::boards::Viewer {

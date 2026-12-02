@@ -149,7 +149,12 @@ async fn adm_002_bootstrap_reports_defaults_and_follows_changes_on_every_node() 
             "default_home": "issues",
             "default_date_format": "locale",
             "limits": { "upload_max_bytes": 10 * 1024 * 1024 },
-            "work_schedule": { "day_minutes": 480, "week_days": 5 },
+            "work_schedule": {
+                "day_minutes": 480,
+                "week_days": 5,
+                "days": [1, 2, 3, 4, 5],
+                "week_start": 1
+            },
         })
     );
 
@@ -180,6 +185,40 @@ async fn adm_002_bootstrap_reports_defaults_and_follows_changes_on_every_node() 
 
     first_services.stop().await;
     second_services.stop().await;
+}
+
+/// TIME-002, TIME-003: the bootstrap carries the stored work schedule — the default, then what
+/// the setting holds, on the node that changed it.
+#[tokio::test(flavor = "multi_thread")]
+async fn time_002_workday_length_is_a_setting_the_bootstrap_carries() {
+    let db = TestDb::new().await;
+    let state = node(&db);
+    let services = start(&state, &db).await.unwrap().unwrap();
+
+    let (_, body) = get(&state, "/api/v1/bootstrap").await;
+    assert_eq!(body["work_schedule"]["day_minutes"], 480);
+    assert_eq!(body["work_schedule"]["week_days"], 5);
+    assert_eq!(body["work_schedule"]["days"], json!([1, 2, 3, 4, 5]));
+    assert_eq!(body["work_schedule"]["week_start"], 1);
+
+    let changed = state
+        .settings
+        .set(
+            db.pool(),
+            "work_schedule",
+            Some(&json!({ "day_minutes": 450, "days": [1, 2, 3, 4], "week_start": 7 })),
+            Actor::System,
+        )
+        .await
+        .unwrap();
+    assert!(changed);
+    let (_, body) = get(&state, "/api/v1/bootstrap").await;
+    assert_eq!(
+        body["work_schedule"],
+        json!({ "day_minutes": 450, "week_days": 4, "days": [1, 2, 3, 4], "week_start": 7 })
+    );
+
+    services.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

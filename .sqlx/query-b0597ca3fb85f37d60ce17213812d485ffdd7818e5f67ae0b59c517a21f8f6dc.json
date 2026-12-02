@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select (select count(*) from time_entry_values where value_id = $1)\n             + (select count(*) from time_entries where type_id = $1) as \"remaining!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "remaining!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b0597ca3fb85f37d60ce17213812d485ffdd7818e5f67ae0b59c517a21f8f6dc"
+}

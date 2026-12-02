@@ -68,6 +68,7 @@ export const kinds: Record<string, Text> = {
   comment: commentRow,
   delete: msg({ en: 'Deletion', ru: 'Удаление' }),
   clone: msg({ en: 'Clone', ru: 'Клонирование' }),
+  action: msg({ en: 'Action', ru: 'Действие' }),
 };
 
 // The buttons.
@@ -141,6 +142,7 @@ export const notAppliedToast = msg({
 /** The completion groups, labelled (D-061: both surfaces share the contract). */
 export const groups: Record<SuggestionGroup, Text> = {
   command: msg({ en: 'Commands', ru: 'Команды' }),
+  action: msg({ en: 'Actions', ru: 'Действия' }),
   attribute: msg({ en: 'Fields', ru: 'Поля' }),
   value: msg({ en: 'Values', ru: 'Значения' }),
   link: msg({ en: 'Links', ru: 'Связи' }),

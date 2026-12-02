@@ -192,6 +192,7 @@ fn query() -> Query {
     Query {
         comments: true,
         changes: true,
+        time: false,
         from: None,
         direction: Direction::Older,
         limit: 50,
@@ -220,6 +221,7 @@ async fn seen(pool: &PgPool, viewer: &Access, issue: IssueId) -> Vec<Option<Stri
                 Some((!comment.is_deleted()).then(|| comment.comment.text.clone()))
             }
             Item::Change { .. } => None,
+            Item::Time { .. } => None,
         })
         .collect()
 }
@@ -691,6 +693,7 @@ async fn cnt_007_hist_010_pages_around_a_comment() {
         .map(|i| match i {
             Item::Comment { comment, .. } => comment.comment.text.clone(),
             Item::Change { entry, .. } => entry.kind.clone(),
+            Item::Time { .. } => "time".to_owned(),
         })
         .collect();
     assert_eq!(texts, ["Comment 7", "Comment 6", "Comment 5", "Comment 4"]);
@@ -803,6 +806,7 @@ async fn hist_011_changes_are_grouped_with_their_authors_comment() {
                 after_comment,
             } => Some((entry.kind.clone(), *after_comment)),
             Item::Comment { .. } => None,
+            Item::Time { .. } => None,
         })
         .collect();
     assert_eq!(

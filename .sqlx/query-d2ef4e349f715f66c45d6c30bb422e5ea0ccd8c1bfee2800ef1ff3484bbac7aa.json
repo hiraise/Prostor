@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into time_entry_values (entry_id, attribute_id, value_id) values ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d2ef4e349f715f66c45d6c30bb422e5ea0ccd8c1bfee2800ef1ff3484bbac7aa"
+}

@@ -352,7 +352,7 @@ type Snapshot = BTreeMap<(&'static str, i64), i64>;
 
 /// `(kind, id) → version` of every published issue and what hangs on one: one query per table.
 async fn snapshot(pool: &PgPool) -> Snapshot {
-    let tables: [(&'static str, &str); 4] = [
+    let tables: [(&'static str, &str); 5] = [
         (
             "issue",
             "select id, version from issues where number is not null",
@@ -372,6 +372,11 @@ async fn snapshot(pool: &PgPool) -> Snapshot {
             "select l.id, 1::bigint from issue_links l
                  join issues s on s.id = l.source_id join issues t on t.id = l.target_id
              where s.number is not null and t.number is not null",
+        ),
+        (
+            "time_entry",
+            "select t.id, t.version::bigint from time_entries t join issues i on i.id = t.issue_id
+             where i.number is not null",
         ),
     ];
     let mut all = Snapshot::new();
@@ -963,4 +968,137 @@ async fn live_every_version_change_has_an_event() {
     comment_use_cases(&s, &mut w).await;
     attachment_use_cases(&s, &mut w).await;
     link_use_cases(&s, &mut w).await;
+}
+
+/// TIME-064: a change of a time entry is an event of its own under the guard of its issue — it
+/// reaches the topic of that issue and no list — and the issue's event carries the change to
+/// the lists of its project; every change of the entry's version has its event.
+#[tokio::test]
+async fn time_064_an_entry_change_reaches_issue_and_list_topics() {
+    use prostor_domain::fields::FieldKind;
+    use prostor_service::project_fields::{self, AttachInput};
+    use prostor_service::time::entries::{self, EntryPatch, NewEntry};
+    use prostor_service::time::tracking::{self, Change as TrackingChange};
+
+    let s = Scene::new().await;
+    let pool = s.pool();
+    let target = issue(pool, &s.admin, s.web, true).await;
+    let spent = project_fields::attach(
+        pool,
+        &s.admin,
+        s.web,
+        AttachInput::New {
+            name: "Spent".to_owned(),
+            kind: FieldKind::Duration,
+            multi: false,
+            aliases: vec![],
+        },
+    )
+    .await
+    .unwrap()
+    .field
+    .id;
+    tracking::set(
+        pool,
+        &s.admin,
+        s.web,
+        TrackingChange {
+            enabled: Some(true),
+            estimation_field_id: None,
+            spent_field_id: Some(Some(spent)),
+        },
+        tracking::get(pool, &s.admin, s.web).await.unwrap().version,
+    )
+    .await
+    .unwrap();
+
+    let mut w = Watch::new(pool).await;
+    let logged = entries::add(
+        pool,
+        &s.admin,
+        WEB,
+        target,
+        vec![NewEntry {
+            date: time::Date::from_calendar_date(2026, time::Month::November, 3).unwrap(),
+            minutes: 30,
+            r#type: None,
+            attributes: vec![],
+            author: s.admin.user(),
+            description: None,
+        }],
+    )
+    .await
+    .unwrap();
+    let entry = logged.entries[0].id;
+
+    // Logging: the issue's event and the entry's own, in the order of the log.
+    let events = w.check(pool, "entries::add").await;
+    assert_eq!(
+        shape(&events),
+        [
+            (EntityKind::Issue, target, Change::Updated),
+            (EntityKind::TimeEntry, entry, Change::Created),
+        ]
+    );
+    let mine = &events[1];
+    assert_eq!(mine.version, 1);
+    assert_eq!(mine.issues, [target], "the topic of its issue");
+    assert!(
+        mine.projects.is_empty() && mine.boards.is_empty(),
+        "no list and no board shows an entry"
+    );
+    assert!(
+        mine.guard.allows(&s.member),
+        "who sees the issue hears of it"
+    );
+    assert_eq!(mine.guard.items.len(), 1, "the guard of the issue alone");
+    assert_eq!(
+        events[0].projects,
+        [s.web],
+        "the lists of the project refetch the issue"
+    );
+
+    // An edit, a deletion and a restoration: the same two events, the entry's version growing.
+    let version = || async {
+        entries::get(pool, &s.admin, entry)
+            .await
+            .unwrap()
+            .entry
+            .version
+    };
+    for (what, version_after) in [("an edit", 2), ("a deletion", 3), ("a restoration", 4)] {
+        let current = version().await;
+        match what {
+            "an edit" => {
+                entries::update(
+                    pool,
+                    &s.admin,
+                    WEB,
+                    entry,
+                    EntryPatch {
+                        minutes: Some(45),
+                        version: current,
+                        ..EntryPatch::default()
+                    },
+                )
+                .await
+                .unwrap();
+            }
+            "a deletion" => entries::delete(pool, &s.admin, WEB, entry).await.unwrap(),
+            _ => {
+                entries::restore(pool, &s.admin, WEB, entry).await.unwrap();
+            }
+        }
+        let events = w.check(pool, what).await;
+        assert_eq!(
+            shape(&events),
+            [
+                (EntityKind::Issue, target, Change::Updated),
+                (EntityKind::TimeEntry, entry, Change::Updated),
+            ],
+            "{what}"
+        );
+        assert_eq!(events[1].version, version_after, "{what}");
+        assert_eq!(events[1].issues, [target]);
+    }
 }

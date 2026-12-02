@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from rule_log where rule_set_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "baf76e70c009cf214c36ab5aff8b555ba6a720b3c79c3190c1fcb0dffaee3cef"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update rule_sets set title = $2, settings_decl = $3, messages = $4,\n                                            shipped_digest = $5\n                         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cf1a8dafe537f7a5f4cac282e0609e5775c5db3002d0322dd81c1b09f7768ec"
+}

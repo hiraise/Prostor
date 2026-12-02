@@ -169,6 +169,7 @@ pub enum QueryProblemCode {
     BadDate,
     BadNumber,
     NotSortable,
+    EntryGroupOp,
     TooManySortKeys,
     DeletedReference,
     SameFieldTwice,

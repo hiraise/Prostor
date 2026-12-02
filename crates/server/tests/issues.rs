@@ -436,9 +436,23 @@ async fn iss_001_page_matches_the_four_answers() {
     );
 
     // The activity's parameters are checked as on their own endpoint; other issues are not found.
-    let neither = call(
+    // Comments and changes off is the view of time entries alone (TIME-034): none are logged here.
+    let time_only = call(
         Method::GET,
         format!("/api/v1/issues/{id}/page?changes=false&comments=false"),
+        None,
+    )
+    .await;
+    assert_eq!(time_only.status, StatusCode::OK);
+    assert!(
+        time_only.body["activity"]["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let neither = call(
+        Method::GET,
+        format!("/api/v1/issues/{id}/page?changes=false&comments=false&time=false"),
         None,
     )
     .await;

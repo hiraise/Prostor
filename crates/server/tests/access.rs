@@ -153,11 +153,44 @@ async fn acc_022_acc_053_acc_060_groups_roles_and_assignments_over_http() {
     let catalog = node
         .call(Method::GET, "/api/v1/permissions", Some(&admin), None)
         .await;
-    assert_eq!(catalog.body["permissions"].as_array().unwrap().len(), 34);
+    assert_eq!(catalog.body["permissions"].as_array().unwrap().len(), 41);
     assert_eq!(catalog.body["permissions"][1]["key"], "system.write");
     assert_eq!(
         catalog.body["permissions"][1]["implies"],
         json!(["system.read"])
+    );
+    // ACC-040: the five rights on time entries, their entity and what they imply.
+    let permission = |key: &str| {
+        catalog.body["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|permission| permission["key"] == key)
+            .unwrap()
+    };
+    let five: Vec<&str> = [
+        "time.create",
+        "time.create.other",
+        "time.read",
+        "time.update.own",
+        "time.update.any",
+    ]
+    .into_iter()
+    .collect();
+    for key in five {
+        assert_eq!(permission(key)["entity"], "time", "{key}");
+        assert_eq!(permission(key)["global_only"], false, "{key}");
+    }
+    assert_eq!(permission("time.create")["implies"], json!([]));
+    assert_eq!(
+        permission("time.create.other")["implies"],
+        json!(["time.create"])
+    );
+    assert_eq!(permission("time.read")["implies"], json!([]));
+    assert_eq!(permission("time.update.own")["implies"], json!([]));
+    assert_eq!(
+        permission("time.update.any")["implies"],
+        json!(["time.read", "time.update.own"])
     );
 
     let roles = node
@@ -308,13 +341,19 @@ async fn acc_022_acc_053_acc_060_groups_roles_and_assignments_over_http() {
         .await;
     assert!(!keys(&bob_map.body["global"]).contains(&"user.create"));
 
-    // ACC-006, ACC-013: a deleted account's ID answers with the replacement.
+    // ACC-006, ACC-013: a deleted account's ID answers with the replacement. The administrator
+    // is the replacement — id 1 is the hidden automation account (AUT-016), which is neither
+    // deleted nor an heir.
+    let (heir,): (i64,) = sqlx::query_as("select id from users where builtin = 'admin'")
+        .fetch_one(&node.state.db)
+        .await
+        .unwrap();
     let deleted = node
         .call(
             Method::POST,
             "/api/v1/users/delete",
             Some(&admin),
-            Some(json!({ "users": [bob], "replacement": 1 })),
+            Some(json!({ "users": [bob], "replacement": heir })),
         )
         .await;
     assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.body);
@@ -326,7 +365,7 @@ async fn acc_022_acc_053_acc_060_groups_roles_and_assignments_over_http() {
             None,
         )
         .await;
-    assert_eq!(resolved.body["id"], 1);
+    assert_eq!(resolved.body["id"], heir);
     node.stop().await;
 }
 

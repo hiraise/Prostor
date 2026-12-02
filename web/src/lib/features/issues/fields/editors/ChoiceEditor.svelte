@@ -4,9 +4,17 @@
   // and the list stays open. Held archived values are listed, marked and removable, never
   // offered (ISS-019); a field that cannot be empty has no empty choice (FLD-057). Values carry
   // their description (FLD-043) and versions their release (FLD-047). With the right to change
-  // the set, a name that matches nothing can be added as a new value and chosen.
+  // the set, a name that matches nothing can be added as a new value and chosen. A field a state
+  // machine governs lists the transitions from its state instead (AUT-010): each saves the state
+  // it lands on.
   import { api } from '#lib/api/client.ts';
-  import type { GroupRef, IssueField, OptionValue, UserRef } from '#lib/api/schema.gen.ts';
+  import type {
+    FieldTransition,
+    GroupRef,
+    IssueField,
+    OptionValue,
+    UserRef,
+  } from '#lib/api/schema.gen.ts';
   import { groupName, PersonName } from '#lib/features/access/index.ts';
   import { refusalText, ValueChip } from '#lib/features/fields/index.ts';
   import { currentUser } from '#lib/session/index.ts';
@@ -36,6 +44,8 @@
     choice: Choice | null;
     /** The value as the picker offered it (release of versions). */
     offered?: OptionValue;
+    /** A state machine's transition the row saves (AUT-010); the choice is where it lands. */
+    step?: string;
   }
 
   const multi = $derived(entry.field.multi);
@@ -45,6 +55,9 @@
   let offeredValues = $state<OptionValue[]>([]);
   let canAdd = $state(false);
   let set = $state<number | null>(null);
+  /** A state machine governs the field (AUT-010): the list is `transitions`, not the set. */
+  let governed = $state(false);
+  let transitions = $state<FieldTransition[]>([]);
   let loading = $state(true);
   let problem = $state<string | null>(null);
   let adding = $state(false);
@@ -71,6 +84,8 @@
       ];
       canAdd = answer.can_add_value;
       set = answer.set;
+      governed = answer.governed;
+      transitions = answer.transitions;
     } catch (error) {
       if (current.signal.aborted) return;
       problem = describeError(error).message;
@@ -96,14 +111,30 @@
     };
   });
 
+  // A governed field standing in one of the machine's states cannot be emptied (AUT-010):
+  // then every row is a named transition.
+  const lockedIn = $derived(governed && transitions.every((step) => step.name !== null));
+
   const rows = $derived.by((): Row[] => {
     const list: Row[] = [];
-    if (!multi && !entry.required && query.trim() === '') list.push({ key: 'empty', choice: null });
+    if (!multi && !entry.required && !lockedIn && query.trim() === '')
+      list.push({ key: 'empty', choice: null });
     // Held archived values first: the server never offers them.
     for (const choice of held) {
       if (choice.kind === 'value' && choice.value.archived) {
         list.push({ key: `held-${String(choice.value.id)}`, choice });
       }
+    }
+    if (governed) {
+      for (const step of transitions) {
+        const choice: Choice = { kind: 'value', value: step.value };
+        list.push({
+          key: `step-${String(step.value.id)}-${step.name ?? ''}`,
+          choice,
+          step: step.name ?? undefined,
+        });
+      }
+      return list;
     }
     for (const choice of offered) {
       list.push({
@@ -149,6 +180,7 @@
   const typedName = $derived(query.trim());
   const canOfferAdd = $derived(
     canAdd &&
+      !governed &&
       set !== null &&
       typedName !== '' &&
       !loading &&
@@ -204,6 +236,13 @@
     {@render person(row.choice.user)}
   {:else if row.choice.kind === 'group'}
     {@render group(row.choice.group)}
+  {:else if row.step !== undefined}
+    <span>
+      {row.step}
+      {#if row.step.toLowerCase() !== row.choice.value.name.toLowerCase()}
+        <span class="tag">[{row.choice.value.name}]</span>
+      {/if}
+    </span>
   {:else}
     <ValueChip name={row.choice.value.name} color={row.choice.value.color} />
     {#if row.choice.value.archived}<span class="tag">{m.archived()}</span>{/if}

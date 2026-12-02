@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id from time_entries\n         where id = any($1) and issue_id = $2 and ($3 or author_id = $4)\n         order by id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entries",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c70bf43999f85ee5e280e67ae9d44e41156ad415210b38955041bd0d2ccdc0e2"
+}

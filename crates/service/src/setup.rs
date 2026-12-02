@@ -169,6 +169,7 @@ pub async fn run(
     let chosen = serde_json::from_value(json!(setup.system_language)).unwrap_or(Language::En);
     crate::seed::default_fields(&mut tx, chosen).await?;
     crate::issue_links::default_types(&mut tx, chosen).await?;
+    crate::time::attributes::system(&mut tx, chosen).await?;
     let (session, secret) = start_session(&mut tx, admin, false, now, origin).await?;
     tx.commit().await?;
 

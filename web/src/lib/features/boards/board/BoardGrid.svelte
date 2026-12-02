@@ -4,6 +4,9 @@
   // on top and each lane is a row of cells under its header; a person collapses lanes one by one
   // or all at once; the next page of lanes loads when the end of the grid comes into view.
   //
+  // On a wide screen (`wide`) the page does not scroll — the grid does (`BoardPage`): the column
+  // headers stay at its top, and the columns spread over the whole width.
+  //
   // On phones (BRD-088, D-044) it has two zooms. «Колонка»: one column at a time, full
   // width, swiped with snapping, a strip of names and counts above to jump; a card held at the
   // screen's edge while dragged goes to the next column. «Все»: every column narrow with the
@@ -131,7 +134,7 @@
 
 {#if model.lanesOn}
   <div
-    class={['grid', 'with-lanes', zoom && `zoom-${zoom}`]}
+    class={['grid', 'with-lanes', zoom === null ? 'wide' : `zoom-${zoom}`]}
     role="region"
     aria-label={m.lanesLabel()}
     tabindex="-1"
@@ -215,7 +218,7 @@
   </div>
 {:else}
   <div
-    class={['grid', zoom && `zoom-${zoom}`]}
+    class={['grid', zoom === null ? 'wide' : `zoom-${zoom}`]}
     role="region"
     aria-label={m.columnsLabel()}
     tabindex="-1"
@@ -328,6 +331,17 @@
     background: var(--color-surface-sunken);
   }
 
+  /* A wide screen (owner, 2026-12-01): the columns spread over the whole width, each no narrower
+     than its card size asks; the grid scrolls sideways only when even those do not fit. */
+  .wide .column {
+    flex-grow: 1;
+  }
+
+  .wide .heads,
+  .wide .row {
+    min-width: 100%;
+  }
+
   .column.size-0 {
     flex-basis: 13rem;
   }
@@ -341,7 +355,7 @@
   }
 
   .column.collapsed {
-    flex-basis: auto;
+    flex: none;
     width: 3rem;
   }
 
@@ -383,6 +397,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* A wide screen: the page does not scroll — the grid does (`BoardPage`), and a column's
+     header stays at its top while the column is in view. */
+  .grid.wide:not(.with-lanes) :global(.header) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background: var(--color-surface-sunken);
   }
 
   /* The overview: every column narrow. */

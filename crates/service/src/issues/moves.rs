@@ -188,6 +188,15 @@ pub async fn move_issue(
         silent,
     )
     .await?;
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     if !can_see_after {
@@ -292,6 +301,10 @@ pub(crate) async fn move_locked(
         .ok_or(Error::NotFound("no such issue"))?;
     let now = OffsetDateTime::now_utc();
     records.extend(values::settle_resolution(&mut *tx, &moved, &fields, &held, now).await?);
+    // The entries follow the issue: the target's spent field becomes the sum of them, and the
+    // old field's value went by the move's rules (TIME-014).
+    prostor_store::time::entries::move_entries(&mut *tx, id, project.id).await?;
+    prostor_store::time::entries::resync(&mut *tx, &[id]).await?;
     batch.issue_moved(id, issue.project_id);
     // The behaviors of the target project hear the move before its own records (§3.5).
     let mut rule_records = crate::rules::on(
@@ -302,7 +315,16 @@ pub(crate) async fn move_locked(
     )
     .await?;
     rule_records.extend(crate::rules::on_resolution(&mut *tx, batch, ctx, &moved, &records).await?);
-    super::finish_change(&mut *tx, batch, &moved, who, &records, &[]).await?;
+    super::finish_change(
+        &mut *tx,
+        batch,
+        &moved,
+        who,
+        &records,
+        &[],
+        &mut ctx.journal,
+    )
+    .await?;
     crate::rules::finish(&mut *tx, batch, ctx, &moved, &rule_records).await?;
     Ok(super::can_read(actor, &moved, &project))
 }

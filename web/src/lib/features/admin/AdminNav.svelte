@@ -5,6 +5,7 @@
   import { resolve } from '$app/paths';
 
   import {
+    canSeeAutomation,
     canSeeCapabilities,
     canSeeDirectory,
     canSeeFields,
@@ -35,6 +36,11 @@
         href: resolve('/(app)/admin/link-types'),
         label: m.linkTypes(),
         visible: canSeeLinkTypes(),
+      },
+      {
+        href: resolve('/(app)/admin/automation'),
+        label: m.automation(),
+        visible: canSeeAutomation(),
       },
       {
         href: resolve('/(app)/admin/mail'),

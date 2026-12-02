@@ -335,6 +335,7 @@ pub(super) struct LaneMoved {
 /// field writes the behaviors hear; links record themselves.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn set_lane(
+    pool: &PgPool,
     conn: &mut PgConnection,
     batch: &mut Batch,
     actor: &Access,
@@ -343,6 +344,7 @@ pub(super) async fn set_lane(
     issue: &Issue,
     from: Option<&str>,
     to: &str,
+    journal: &mut crate::automation::Journal,
 ) -> Result<LaneMoved> {
     let target =
         LaneKey::parse(to).ok_or_else(|| Error::field("lane", Problem::Invalid, "no such lane"))?;
@@ -359,7 +361,7 @@ pub(super) async fn set_lane(
             LaneKey::Issue(id) => Some(id),
             _ => return Err(Error::field("lane", Problem::Invalid, "no such lane")),
         };
-        set_parent(conn, batch, actor, origin, issue, parent).await?;
+        set_parent(conn, batch, actor, origin, issue, parent, journal).await?;
         return Ok(LaneMoved {
             records: Vec::new(),
             writes: Vec::new(),
@@ -408,7 +410,9 @@ pub(super) async fn set_lane(
     match (field.multi, coming) {
         (false, value) => {
             write_lane_field(
+                pool,
                 conn,
+                journal,
                 actor,
                 issue,
                 field.id,
@@ -419,7 +423,9 @@ pub(super) async fn set_lane(
         }
         (true, None) => {
             write_lane_field(
+                pool,
                 conn,
+                journal,
                 actor,
                 issue,
                 field.id,
@@ -432,7 +438,9 @@ pub(super) async fn set_lane(
             let gone: Vec<i64> = leaving.into_iter().filter(|v| *v != value).collect();
             if !gone.is_empty() {
                 write_lane_field(
+                    pool,
                     conn,
+                    journal,
                     actor,
                     issue,
                     field.id,
@@ -442,7 +450,9 @@ pub(super) async fn set_lane(
                 .await?;
             }
             write_lane_field(
+                pool,
                 conn,
+                journal,
                 actor,
                 issue,
                 field.id,
@@ -457,15 +467,18 @@ pub(super) async fn set_lane(
 
 /// One lane-field write of [`set_lane`]: its records join the move's, its `FieldWritten` waits
 /// for the behaviors to hear.
+#[allow(clippy::too_many_arguments)]
 async fn write_lane_field(
+    pool: &PgPool,
     conn: &mut PgConnection,
+    journal: &mut crate::automation::Journal,
     actor: &Access,
     issue: &Issue,
     field: FieldId,
     change: FieldChange,
     moved: &mut LaneMoved,
 ) -> Result<()> {
-    let written = set_field_locked(conn, actor, issue, field, change).await?;
+    let written = set_field_locked(pool, conn, journal, actor, issue, field, change).await?;
     moved.records.extend(written.records.iter().cloned());
     moved.writes.push(written);
     Ok(())
@@ -480,13 +493,15 @@ async fn set_parent(
     origin: Origin,
     issue: &Issue,
     parent: Option<IssueId>,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     let current = prostor_store::links::parent_link(&mut *conn, issue.id).await?;
     if current.as_ref().map(|l| l.source_id) == parent {
         return Ok(());
     }
     if let Some(link) = current {
-        crate::issue_links::remove_locked(conn, batch, actor, origin, issue, &link).await?;
+        crate::issue_links::remove_locked(conn, batch, actor, origin, issue, &link, journal)
+            .await?;
     }
     if let Some(parent) = parent {
         let link_type = prostor_store::links::subtask_type(&mut *conn)
@@ -504,6 +519,7 @@ async fn set_parent(
                 issues: vec![parent],
             },
             false,
+            journal,
         )
         .await?;
     }
@@ -676,10 +692,32 @@ pub async fn create_lane(
     let board = load(&mut tx, actor, board_id, true).await?;
     let sprint = sprint_of(&board, sprint_id)?.clone();
     let (issue, _) = lock_for_change(&mut tx, actor, id).await?;
-    join_as_lane(&mut tx, actor, origin, &board, &sprint, &issue).await?;
+    let mut journal = crate::automation::Journal::new();
+    let mut batch = Batch::new();
+    join_as_lane(
+        &mut tx,
+        &mut batch,
+        actor,
+        origin,
+        &board,
+        &sprint,
+        &issue,
+        &mut journal,
+    )
+    .await?;
     let count = store_cards::subtasks_in(&mut *tx, sprint.id, id)
         .await?
         .len();
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut Vec::new(),
+    )
+    .await?;
+    batch.publish(&mut tx).await?;
     tx.commit().await?;
     let mut conn = pool.acquire().await?;
     let described = super::view::describe_ids(&mut conn, actor, vec![id]).await?;
@@ -695,13 +733,16 @@ pub async fn create_lane(
 
 /// Makes a locked issue a lane of the sprint, the last one, leaving the other sprints of the
 /// board (a sprint board holds an issue once), with the board record and the live event.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn join_as_lane(
     tx: &mut PgConnection,
+    batch: &mut Batch,
     actor: &Access,
     origin: Origin,
     board: &BoardRow,
     sprint: &Sprint,
     issue: &Issue,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     let b = &board.full.board;
     let places = store_cards::places(&mut *tx, b.id, issue.id).await?;
@@ -718,17 +759,15 @@ pub(super) async fn join_as_lane(
         let rank = last_lane(&mut *tx, sprint.id).await?;
         store_cards::set_lane_rank(&mut *tx, sprint.id, issue.id, &rank).await?;
     }
-    let mut batch = Batch::new();
     if joined {
         let records: Vec<Record> =
             Record::boards(left.map(|s| place(b, s)).as_ref(), Some(&place(b, sprint)))
                 .into_iter()
                 .collect();
         let who = author(actor, origin, false, issue.project_id)?;
-        finish_change(&mut *tx, &mut batch, issue, who, &records, &[]).await?;
+        finish_change(&mut *tx, batch, issue, who, &records, &[], journal).await?;
     }
     batch.issue_on_board(issue.id, Change::Updated, b.id);
-    batch.publish(&mut *tx).await?;
     Ok(())
 }
 
@@ -757,6 +796,7 @@ pub async fn lane_to_backlog(
     ids.sort_unstable();
     let mut gone = Vec::new();
     let mut batch = Batch::new();
+    let mut journal = crate::automation::Journal::new();
     for id in ids {
         let (issue, _) = match lock_for_change(&mut tx, actor, id).await {
             Ok(found) => found,
@@ -771,10 +811,28 @@ pub async fn lane_to_backlog(
             .into_iter()
             .collect();
         let who = author(actor, origin, false, issue.project_id)?;
-        finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+        finish_change(
+            &mut tx,
+            &mut batch,
+            &issue,
+            who,
+            &records,
+            &[],
+            &mut journal,
+        )
+        .await?;
         batch.issue_on_board(id, Change::Updated, board_id);
         gone.push(id);
     }
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut Vec::new(),
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     Ok(gone)

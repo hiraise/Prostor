@@ -14,7 +14,12 @@ const BOOTSTRAP: Bootstrap = {
   gravatar: false,
   default_date_format: 'locale',
   default_home: 'issues',
-  work_schedule: { day_minutes: 480, week_days: 5 },
+  work_schedule: {
+    day_minutes: 480,
+    week_days: 5,
+    days: [1, 2, 3, 4, 5],
+    week_start: 1,
+  },
   limits: { upload_max_bytes: 10 },
 };
 

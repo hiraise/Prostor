@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from rule_timers where module_id = $1 and issue_id = $2 and transition = any($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6214442b1de999ee41b922049460284015e7809f313e9018096173e7d30cd26"
+}

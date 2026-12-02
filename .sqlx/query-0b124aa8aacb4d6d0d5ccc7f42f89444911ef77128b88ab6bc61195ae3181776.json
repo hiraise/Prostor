@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update time_entry_drafts set records = $2, updated_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b124aa8aacb4d6d0d5ccc7f42f89444911ef77128b88ab6bc61195ae3181776"
+}

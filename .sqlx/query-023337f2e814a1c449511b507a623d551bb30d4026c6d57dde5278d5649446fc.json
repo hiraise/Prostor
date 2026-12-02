@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update time_entries\n         set project_id = $2, issue_id = $3, author_id = $4, date = $5, minutes = $6,\n             type_id = $7, description = $8, html = $9, mentioned_users = $10,\n             issue_tokens = $11, render_version = $12,\n             updated_at = now(), version = version + 1\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Date",
+        "Int4",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8Array",
+        "TextArray",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "023337f2e814a1c449511b507a623d551bb30d4026c6d57dde5278d5649446fc"
+}

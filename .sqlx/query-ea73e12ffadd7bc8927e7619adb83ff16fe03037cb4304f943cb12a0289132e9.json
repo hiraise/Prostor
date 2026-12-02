@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from time_entry_drafts\n         where id in (\n             select id from time_entry_drafts\n             where updated_at < now() - make_interval(secs => $1)\n             order by updated_at\n             limit $2\n             for update skip locked\n         )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea73e12ffadd7bc8927e7619adb83ff16fe03037cb4304f943cb12a0289132e9"
+}

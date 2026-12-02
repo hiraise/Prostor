@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select key, value as \"value!: Json\",\n                  secret_text as \"sealed!: Option<Vec<u8>>\", project_id as \"scope!: Option<ProjectId>\"\n           from rule_settings\n           where rule_set_id = $1 and (project_id is null or project_id = $2)\n           order by (project_id is null) desc, key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rule_settings",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value!: Json",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "rule_settings",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sealed!: Option<Vec<u8>>",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "rule_settings",
+            "name": "secret_text"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "scope!: Option<ProjectId>",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_settings",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "ac80dde9e3bd6d57c77bb9c2bdf86f0d053b64b3d092fd7ca2b59cc4fc8eef59"
+}

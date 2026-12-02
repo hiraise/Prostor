@@ -552,6 +552,7 @@ pub async fn delete(pool: &PgPool, actor: &Access, id: FieldId) -> Result<()> {
     let used_in: Vec<ProjectId> = attachments.iter().map(|a| a.project_id).collect();
     prostor_store::boards::remove_field(&mut tx, id).await?;
     fields::delete(&mut tx, id).await?;
+    crate::time::tracking::field_gone(&mut tx, actor, &used_in, id).await?;
     value_sets::delete_unused(&mut tx, &sets).await?;
     projects::touch(&mut tx, &used_in).await?;
     audit::record(

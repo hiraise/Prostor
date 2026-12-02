@@ -247,3 +247,98 @@ describe('BRD-082: the toolbar', () => {
     await expectAccessible(screen.container);
   });
 });
+
+// The board of a wide screen fills the window and its width (owner, 2026-12-01).
+describe('BRD-068: a wide screen', () => {
+  const rem = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+  it.skipIf(isPhone())(
+    'spreads the columns over the whole width; a collapsed one keeps its width',
+    async () => {
+      server({
+        'PATCH /boards/9/profile': (request) => ({
+          body: { ...view().profile, ...(request.body as object) },
+        }),
+      });
+      const screen = await render(BoardPage, { board: board() });
+      await expect.element(screen.getByRole('region', { name: 'Columns' })).toBeVisible();
+      const grid = need(screen.container.querySelector<HTMLElement>('.grid'), 'the grid');
+      const columns = () => [...grid.querySelectorAll<HTMLElement>(':scope > .column')];
+      /** Where the last column must end: the grid's padding. */
+      const edge = () =>
+        grid.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(grid).paddingRight);
+      const widths = () => columns().map((one) => one.getBoundingClientRect().width);
+
+      // Nothing to scroll sideways and no free space to the right: every column is wider than
+      // the 16 rem it asks for, and the free space is shared equally.
+      expect(grid.scrollWidth).toBe(grid.clientWidth);
+      expect(columns().at(-1)?.getBoundingClientRect().right).toBeCloseTo(edge(), 0);
+      expect(widths().length).toBe(3);
+      for (const width of widths()) expect(width).toBeGreaterThan(16 * rem());
+      expect(widths()[1]).toBeCloseTo(widths()[0] ?? 0, 0);
+
+      await screen.getByRole('button', { name: 'Collapse “Open”' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Expand “Open”' })).toBeVisible();
+      expect(widths()[0]).toBeCloseTo(3 * rem(), 0);
+      expect(columns().at(-1)?.getBoundingClientRect().right).toBeCloseTo(edge(), 0);
+    },
+  );
+
+  it.skipIf(isPhone())(
+    'is as tall as the window and scrolls inside the grid: the toolbar and the column headers stay',
+    async () => {
+      const plain = view();
+      const many = Array.from({ length: 40 }, (_, i) => issue(300 + i, `Card ${String(i)}`));
+      server(
+        {},
+        {
+          ...plain,
+          issues: [...plain.issues, ...many],
+          cards: [
+            ...plain.cards,
+            ...many.map((one, i) => ({
+              issue: one.id,
+              column: 1,
+              lane: null,
+              rank: `t${String(i)}`,
+            })),
+          ],
+        },
+      );
+      const screen = await render(BoardPage, { board: plain.board });
+      await expect.element(screen.getByRole('region', { name: 'Columns' })).toBeVisible();
+      const page = need(screen.container.querySelector<HTMLElement>('.page'), 'the page');
+      const grid = need(screen.container.querySelector<HTMLElement>('.grid'), 'the grid');
+      const toolbar = need(
+        screen.container.querySelector<HTMLElement>('[role="toolbar"]'),
+        'the toolbar',
+      );
+      const header = need(
+        screen
+          .getByRole('heading', { level: 2, name: 'Open' })
+          .element()
+          .closest<HTMLElement>('.header'),
+        'the header of «Open»',
+      );
+      const done = screen.getByRole('heading', { level: 2, name: 'Done' }).element();
+      const first = need(screen.container.querySelector<HTMLElement>('.card'), 'the first card');
+
+      expect(page.getBoundingClientRect().height).toBeCloseTo(window.innerHeight, 0);
+      expect(grid.scrollHeight).toBeGreaterThan(grid.clientHeight);
+      const cardTop = first.getBoundingClientRect().top;
+
+      grid.scrollTop = 600;
+      await expect.poll(() => grid.scrollTop).toBe(600);
+      const gridTop = grid.getBoundingClientRect().top;
+      const pad = Number.parseFloat(getComputedStyle(grid).paddingTop);
+      // The header of the tall column stays at the top of the grid, over its scrolled cards.
+      const headerTop = header.getBoundingClientRect().top;
+      expect(headerTop).toBeGreaterThanOrEqual(gridTop - 0.5);
+      expect(headerTop).toBeLessThanOrEqual(gridTop + pad + 0.5);
+      expect(first.getBoundingClientRect().top).toBeLessThan(cardTop - 500);
+      // The short column went with its cards; the toolbar never moved.
+      expect(done.getBoundingClientRect().bottom).toBeLessThan(gridTop);
+      expect(toolbar.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
+    },
+  );
+});

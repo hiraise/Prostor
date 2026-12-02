@@ -3,9 +3,18 @@
   // (focused) with the tag, star and link actions, the description with files, the text fields, the
   // draft's field panel with the project at its top (a disclosure on phones), and the visibility
   // picker below. Everything is saved to the draft as it
-  // changes (`DraftSession`). «Создать» or Ctrl/⌘+Enter publishes it; the menu beside it creates
-  // and starts another form, empty or with the same texts. A refusal for required fields marks
-  // their rows and focuses the first (FLD-057).
+  // changes (`DraftSession`). «Создать» or Ctrl/⌘+Enter publishes it and opens the issue; opened
+  // from a board's cell (`stay`) it closes back to the board instead, and the menu beside it has
+  // «Создать и открыть» first. The menu creates and starts another form (ISS-008). A refusal for
+  // required fields marks their rows and focuses the first (FLD-057).
+  //
+  // In the dialog the form takes the frame of the board's issue popup (`IssuePage embedded`,
+  // D-082, owner, 2026-12-02): the dialog's own padding holds the metadata line — «Черновик» with
+  // its save state, the visibility, the drafts menu, «Открыть на всю страницу» and the close button
+  // — and under it the columns: the texts scroll on the left with the buttons beneath them, and the
+  // field panel is a tile as wide as the person's panel, from the line down to the bottom padding.
+  // On the page the header is the save state with the drafts menu, the buttons run along the bottom
+  // and the visibility sits beside them (inside the field disclosure on phones).
   import { goto } from '$app/navigation';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -23,6 +32,7 @@
   import { MarkdownEditor } from '#lib/features/content/index.ts';
   import { refusalText } from '#lib/features/fields/index.ts';
   import * as common from '#lib/i18n/messages/common.ts';
+  import { preferences } from '#lib/session/index.ts';
   import { NARROW } from '#lib/theme/breakpoints.ts';
   import { announce } from '#lib/ui/announce.svelte.ts';
   import Button from '#lib/ui/Button.svelte';
@@ -44,6 +54,7 @@
   import LinksPanel from '../links/LinksPanel.svelte';
   import { IssueLinksState } from '../links/links.svelte.ts';
   import * as m from '../messages.ts';
+  import MetaStrip from '../page/MetaStrip.svelte';
   import TagChip from '../tags/TagChip.svelte';
   import TagPicker from '../tags/TagPicker.svelte';
   import type { DraftSession } from './drafts.svelte.ts';
@@ -54,18 +65,26 @@
     session: DraftSession;
     /** The entry point's project key: first in the picker. */
     first?: string;
-    /** The form is done: published (the issue to open), or discarded from `project`. */
-    onfinish: (created?: Issue, project?: ProjectRef) => void;
+    /** The form is done: published (the issue, and whether to open it) or discarded from
+     * `project`. */
+    onfinish: (created?: Issue, project?: ProjectRef, open?: boolean) => void;
     /** The dialog's «Открыть на всю страницу». */
     onexpand?: () => void;
     /** The dialog's close button. */
     onclose?: () => unknown;
+    /** «Создать» closes the form back to where it opened (a board's cell) instead of opening the
+     * new issue, and the menu has «Создать и открыть» (ISS-008, owner, 2026-12-01). */
+    stay?: boolean;
   }
 
-  let { session, first, onfinish, onexpand, onclose }: Props = $props();
+  let { session, first, onfinish, onexpand, onclose, stay = false }: Props = $props();
 
   const id = $props.id();
   const narrow = new MediaQuery(NARROW, false);
+  /** Shown in the dialog (`onclose` is given): the frame of the board's issue popup. */
+  const dialog = $derived(onclose !== undefined);
+  /** The field panel is as wide as the person made their panel on the issue page (UI-018). */
+  const panelWidth = $derived(preferences.value('issue_panel_width'));
   const issue = $derived(session.issue);
   const textFields = $derived(
     issue?.fields.filter((entry) => entry.field.kind === 'text' && entry.editable) ?? [],
@@ -134,15 +153,16 @@
     if (draftLinks?.loaded) session.links = draftLinks.total;
   });
 
-  const statusText = $derived(
-    session.status === 'saving'
-      ? m.draftSaving()
-      : session.status === 'saved'
-        ? m.draftSaved()
-        : session.status === 'failed'
-          ? m.draftNotSaved()
-          : '',
-  );
+  /** The draft's save state. In the dialog «Черновик» stands before it in the line, so the word is
+   *  not repeated (owner, 2026-12-02). */
+  const statusText = $derived.by(() => {
+    if (session.status === 'saving') return dialog ? m.draftSavingShort() : m.draftSaving();
+    if (session.status === 'saved') return dialog ? m.draftSavedShort() : m.draftSaved();
+    if (session.status === 'failed') {
+      return dialog ? m.draftNotSavedShort() : m.draftNotSaved();
+    }
+    return '';
+  });
 
   // A new draft (opened, or after «Создать и открыть новую») starts at the summary.
   $effect(() => {
@@ -193,18 +213,33 @@
       : draft.fields.filter((entry) => isMissing(entry)).map((entry) => entry.field.id);
   }
 
-  async function create(variant: 'open' | 'another' | 'same' = 'open'): Promise<void> {
+  /** The menu beside «Создать» (ISS-008): from a board «Создать и открыть» comes first. */
+  const ways = $derived.by((): MenuEntry[] => {
+    const items: MenuEntry[] = [];
+    if (stay) {
+      items.push({
+        type: 'action',
+        label: m.createAndOpen(),
+        disabled: !canCreate,
+        onSelect: () => void create('open', true),
+      });
+    }
+    items.push({
+      type: 'action',
+      label: m.createAndNew(),
+      disabled: !canCreate,
+      onSelect: () => void create('another'),
+    });
+    return items;
+  });
+
+  async function create(variant: 'open' | 'another' = 'open', open = !stay): Promise<void> {
     const draft = issue;
     if (!draft || busy || !canCreate) return;
     busy = true;
     problem = null;
     summaryError = null;
     invalid = [];
-    const seed = {
-      project: draft.project.id,
-      summary: session.summary,
-      description: session.description,
-    };
     try {
       const created = await session.publish();
       const readable = created.readable_id ?? String(created.id);
@@ -219,11 +254,11 @@
         },
       });
       if (variant === 'open') {
-        onfinish(created);
+        onfinish(created, undefined, open);
         return;
       }
       uploads = [];
-      await session.start(variant === 'same' ? seed : { project: seed.project });
+      await session.start({ project: draft.project.id });
     } catch (error) {
       if (error instanceof ApiError && error.code === 'invalid_request') {
         const paths = (error.body?.fields ?? []).map((entry) => entry.path);
@@ -281,8 +316,24 @@
   }
 </script>
 
-{#snippet visibilityControl(draft: Issue)}
-  <Popover label={m.visibility()} placement={{ side: 'top', align: 'start' }}>
+{#snippet statusLine()}
+  <p class="status" role="status" data-idle={statusText === ''}>{statusText}</p>
+{/snippet}
+
+{#snippet draftTools(draft: Issue)}
+  <DraftsMenu
+    current={session.id}
+    onchoose={(draft: number) => void switchTo(draft)}
+    ondeleteall={() => deleteAll(draft.project.id)}
+  />
+  {#if onexpand}
+    <IconButton icon={Maximize2} label={m.openFullPage()} onclick={onexpand} />
+  {/if}
+  {#if onclose}<IconButton icon={X} label={common.close()} onclick={onclose} />{/if}
+{/snippet}
+
+{#snippet visibilityControl(draft: Issue, below: boolean)}
+  <Popover label={m.visibility()} placement={{ side: below ? 'bottom' : 'top', align: 'start' }}>
     {#snippet trigger(props)}
       <Button variant="ghost" icon={restricted ? Lock : Eye} {...props}>
         {restricted ? m.audienceChosen() : m.visibleToAll()}
@@ -303,9 +354,10 @@
   <!-- Ctrl/⌘+Enter anywhere in the form creates the issue. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <form
-    class={['form', { dialog: onclose !== undefined }]}
+    class={['form', { dialog }]}
     aria-label={m.newIssueForm()}
     aria-describedby="{id}-hint"
+    style:--panel-width={dialog ? `${String(panelWidth / 10)}rem` : undefined}
     bind:this={form}
     onsubmit={(event) => {
       event.preventDefault();
@@ -314,77 +366,83 @@
     onkeydown={keydown}
     onfocusout={() => void session.flush().catch(() => undefined)}
   >
-    <div class="bar">
-      <p class="status" role="status">{statusText}</p>
-      <DraftsMenu
-        current={session.id}
-        onchoose={(draft: number) => void switchTo(draft)}
-        ondeleteall={() => deleteAll(issue.project.id)}
-      />
-      {#if onexpand}
-        <IconButton icon={Maximize2} label={m.openFullPage()} onclick={onexpand} />
-      {/if}
-      {#if onclose}<IconButton icon={X} label={common.close()} onclick={onclose} />{/if}
-    </div>
+    {#if dialog}
+      <MetaStrip {issue} embedded>
+        {#snippet facts()}
+          {@render statusLine()}
+        {/snippet}
+        {#snippet corner()}
+          {#if !narrow.current}{@render visibilityControl(issue, true)}{/if}
+          {@render draftTools(issue)}
+        {/snippet}
+      </MetaStrip>
+    {:else}
+      <div class="bar">
+        {@render statusLine()}
+        {@render draftTools(issue)}
+      </div>
+    {/if}
 
     {#if problem}<Notice tone="danger">{problem}</Notice>{/if}
 
     <div class="layout">
       <div class="main">
-        <div class="summary-row">
-          <div class="summary">
-            <IssueSummaryField
-              label={m.summary()}
-              bind:value={session.summary}
-              bind:input={summaryInput}
-              error={summaryError}
-              placeholder={m.summary()}
-              oninput={() => {
-                session.typed();
-              }}
-            />
-          </div>
-          <div class="summary-actions">
-            <TagPicker {issue} bind:open={tagging} icon={!narrow.current} bare={narrow.current} />
-            {#if !narrow.current}
-              <IconButton
-                icon={Star}
-                label={m.starForMe()}
-                pressed={issue.starred}
-                onclick={() => {
-                  setStar(issue, !issue.starred).catch(failed);
+        <div class="title">
+          <div class="summary-row">
+            <div class="summary">
+              <IssueSummaryField
+                label={m.summary()}
+                bind:value={session.summary}
+                bind:input={summaryInput}
+                error={summaryError}
+                placeholder={m.summary()}
+                oninput={() => {
+                  session.typed();
                 }}
               />
-              {#if draftLinks}
-                <IconButton icon={Link2} label={m.addLink()} onclick={() => (linking = true)} />
-              {/if}
-            {:else}
-              <Menu
-                label={m.more()}
-                items={mobileActions}
-                placement={{ side: 'bottom', align: 'end' }}
-              >
-                {#snippet trigger(props)}
-                  <IconButton icon={Ellipsis} label={m.more()} {...props} />
-                {/snippet}
-              </Menu>
-            {/if}
-          </div>
-        </div>
-        {#if issue.tags.length > 0}
-          <ul class="tags" aria-label={m.tags()}>
-            {#each issue.tags as tag (tag.id)}
-              <li>
-                <TagChip
-                  {tag}
-                  onremove={() => {
-                    setTag(issue, tag, false).catch(failed);
+            </div>
+            <div class="summary-actions">
+              <TagPicker {issue} bind:open={tagging} icon={!narrow.current} bare={narrow.current} />
+              {#if !narrow.current}
+                <IconButton
+                  icon={Star}
+                  label={m.starForMe()}
+                  pressed={issue.starred}
+                  onclick={() => {
+                    setStar(issue, !issue.starred).catch(failed);
                   }}
                 />
-              </li>
-            {/each}
-          </ul>
-        {/if}
+                {#if draftLinks}
+                  <IconButton icon={Link2} label={m.addLink()} onclick={() => (linking = true)} />
+                {/if}
+              {:else}
+                <Menu
+                  label={m.more()}
+                  items={mobileActions}
+                  placement={{ side: 'bottom', align: 'end' }}
+                >
+                  {#snippet trigger(props)}
+                    <IconButton icon={Ellipsis} label={m.more()} {...props} />
+                  {/snippet}
+                </Menu>
+              {/if}
+            </div>
+          </div>
+          {#if issue.tags.length > 0}
+            <ul class="tags" aria-label={m.tags()}>
+              {#each issue.tags as tag (tag.id)}
+                <li>
+                  <TagChip
+                    {tag}
+                    onremove={() => {
+                      setTag(issue, tag, false).catch(failed);
+                    }}
+                  />
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
         <MarkdownEditor
           label={m.description()}
           bind:value={session.description}
@@ -397,7 +455,7 @@
           upload={(file: File) => session.upload(file)}
           bind:uploads
           compact
-          grow={onclose !== undefined}
+          grow={dialog}
         />
         {#each textFields as entry (entry.field.id)}
           <MarkdownEditor
@@ -432,51 +490,34 @@
             <Notice tone="warning">{m.movedDropped({ names: dropped.join(', ') })}</Notice>
           {/if}
           {#if narrow.current}
-            <div class="mobile-visibility">{@render visibilityControl(issue)}</div>
+            <div class="mobile-visibility">{@render visibilityControl(issue, false)}</div>
           {/if}
         </aside>
       </details>
-    </div>
 
-    <p class="hint" id="{id}-hint">{m.createHint()}</p>
-    <div class="buttons">
-      <div class="create">
-        <Button type="submit" variant="primary" loading={busy} disabled={!canCreate}
-          >{m.createIssue()}</Button
+      <p class="hint" id="{id}-hint">{m.createHint()}</p>
+      <div class="buttons">
+        <div class="create">
+          <Button type="submit" variant="primary" loading={busy} disabled={!canCreate}
+            >{m.createIssue()}</Button
+          >
+          <Menu label={m.createVariants()} placement={{ side: 'top', align: 'end' }} items={ways}>
+            {#snippet trigger(props)}
+              <Button
+                icon={ChevronDown}
+                variant="primary"
+                aria-label={m.createVariants()}
+                disabled={busy || !canCreate}
+                {...props}
+              />
+            {/snippet}
+          </Menu>
+        </div>
+        <Button variant="ghost" class="discard" disabled={busy} onclick={discard}
+          >{m.discardDraft()}</Button
         >
-        <Menu
-          label={m.createVariants()}
-          placement={{ side: 'top', align: 'end' }}
-          items={[
-            {
-              type: 'action',
-              label: m.createAndNew(),
-              disabled: !canCreate,
-              onSelect: () => void create('another'),
-            },
-            {
-              type: 'action',
-              label: m.createAndNewSameText(),
-              disabled: !canCreate,
-              onSelect: () => void create('same'),
-            },
-          ]}
-        >
-          {#snippet trigger(props)}
-            <Button
-              icon={ChevronDown}
-              variant="primary"
-              aria-label={m.createVariants()}
-              disabled={busy || !canCreate}
-              {...props}
-            />
-          {/snippet}
-        </Menu>
+        {#if !dialog && !narrow.current}{@render visibilityControl(issue, false)}{/if}
       </div>
-      <Button variant="ghost" class="discard" disabled={busy} onclick={discard}
-        >{m.discardDraft()}</Button
-      >
-      {#if !narrow.current}{@render visibilityControl(issue)}{/if}
     </div>
   </form>
   {#if draftLinks}
@@ -506,10 +547,13 @@
     font-size: var(--text-sm);
   }
 
+  /* On the page the grid has three rows: the columns, the hint and the buttons under both. */
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 18rem;
+    grid-template-rows: auto auto auto;
     align-items: stretch;
+    row-gap: var(--space-4);
   }
 
   .main {
@@ -518,6 +562,13 @@
     gap: var(--space-4);
     min-width: 0;
     padding-inline-end: var(--space-6);
+  }
+
+  /* The title cluster, as the issue page's (`IssueHeader`): tags sit tight under the summary. */
+  .title {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1_5);
   }
 
   .summary-row {
@@ -567,6 +618,7 @@
   }
 
   .hint {
+    grid-column: 1 / -1;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }
@@ -579,6 +631,7 @@
     gap: var(--space-2);
     padding-block-start: var(--space-3);
     border-block-start: 1px solid var(--color-border);
+    grid-column: 1 / -1;
   }
 
   .buttons :global(.discard) {
@@ -594,50 +647,69 @@
     min-width: min(18rem, calc(100vw - 2rem));
   }
 
+  /* The dialog: the frame of the board's issue popup (`IssuePage embedded`, D-082). The dialog's
+     own padding is the frame — the metadata line, a notice if there is one, then the columns: the
+     texts scroll under their buttons, and the field panel is a tile from the columns' top down to
+     the bottom padding. The hint of the page is the editor's own here. */
   .form.dialog {
     flex: 1;
-    gap: 0;
+    gap: var(--space-3);
     min-height: 0;
-  }
-
-  .form.dialog .bar {
-    flex: none;
-    min-height: 3rem;
-    padding: var(--space-2) var(--space-5);
-    border-block-end: 1px solid var(--color-border);
   }
 
   .form.dialog .layout {
     flex: 1;
+    grid-template-columns: minmax(0, 1fr) var(--panel-width, 18rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: var(--space-3);
     min-height: 0;
     overflow: hidden;
   }
 
   .form.dialog .main {
-    padding: var(--space-3) var(--space-6) var(--space-5);
+    grid-row: 1;
+    grid-column: 1;
+    padding: 0 var(--space-3) 0 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* The scrollbar's room stays reserved: a long text does not make the editors narrower. */
+    scrollbar-gutter: stable;
   }
 
   .form.dialog .fields {
+    grid-row: 1 / span 2;
+    grid-column: 2;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  .form.dialog > .hint {
+  .form.dialog .hint {
     display: none;
   }
 
+  /* «Черновик · сохранён»: the state follows the word after a dot, and takes no room while idle. */
+  .form.dialog .status:not([data-idle='true'])::before {
+    content: '·';
+    margin-inline-end: var(--space-2);
+  }
+
+  /* The buttons end the main column: no bar of their own, the panel's tile runs on beside them. */
   .form.dialog .buttons {
-    flex: none;
+    grid-row: 2;
+    grid-column: 1;
     flex-wrap: nowrap;
-    padding: var(--space-3) var(--space-5);
-    background: var(--color-surface-raised);
+    padding: 0;
+    border: 0;
+    background: none;
   }
 
   @media (width < 64rem) {
     .layout {
       grid-template-columns: minmax(0, 1fr) min(18rem, 30%);
+    }
+
+    .form.dialog .layout {
+      grid-template-columns: minmax(0, 1fr) min(var(--panel-width, 18rem), 30%);
     }
   }
 
@@ -652,7 +724,7 @@
       display: contents;
     }
 
-    .summary-row {
+    .title {
       order: -2;
     }
 

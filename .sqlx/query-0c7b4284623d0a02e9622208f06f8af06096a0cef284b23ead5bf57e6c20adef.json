@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from issue_int_values v\n         using issues i\n         join project_time_tracking t\n             on t.project_id = i.project_id and t.enabled and t.spent_field_id is not null\n         where v.issue_id = i.id and i.id = any($1) and v.field_id = t.spent_field_id\n           and not exists (select 1 from time_entries e\n                           where e.issue_id = i.id and e.deleted_at is null)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0c7b4284623d0a02e9622208f06f8af06096a0cef284b23ead5bf57e6c20adef"
+}

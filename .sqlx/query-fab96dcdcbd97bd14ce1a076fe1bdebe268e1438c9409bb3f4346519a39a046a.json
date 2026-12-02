@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update project_time_tracking set setup_job_id = $2 where project_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fab96dcdcbd97bd14ce1a076fe1bdebe268e1438c9409bb3f4346519a39a046a"
+}

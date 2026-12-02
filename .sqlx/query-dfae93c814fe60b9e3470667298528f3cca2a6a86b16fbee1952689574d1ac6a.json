@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into rule_settings (rule_set_id, project_id, key, value, secret_text)\n                 values ($1, null, $2, $3, $4)\n                 on conflict (rule_set_id, key) where project_id is null\n                 do update set value = excluded.value, secret_text = excluded.secret_text",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Jsonb",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dfae93c814fe60b9e3470667298528f3cca2a6a86b16fbee1952689574d1ac6a"
+}

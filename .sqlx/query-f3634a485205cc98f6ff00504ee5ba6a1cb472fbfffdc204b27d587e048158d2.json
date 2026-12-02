@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into rule_module_projects (project_id, module_id, enabled)\n         select p.project_id, m.id, not m.start_disabled\n         from rule_set_projects p cross join rule_modules m\n         where p.rule_set_id = $1 and m.rule_set_id = $1\n         on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f3634a485205cc98f6ff00504ee5ba6a1cb472fbfffdc204b27d587e048158d2"
+}

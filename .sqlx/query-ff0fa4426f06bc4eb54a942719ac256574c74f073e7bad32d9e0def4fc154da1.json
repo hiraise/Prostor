@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select attribute_id from project_time_attributes where project_id = $1\n         order by rank, attribute_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attribute_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "project_time_attributes",
+            "name": "attribute_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ff0fa4426f06bc4eb54a942719ac256574c74f073e7bad32d9e0def4fc154da1"
+}

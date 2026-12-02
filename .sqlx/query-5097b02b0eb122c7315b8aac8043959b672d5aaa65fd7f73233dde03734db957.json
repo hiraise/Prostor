@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, coalesce(description, '')::text as \"description!\"\n         from time_entries where render_version < $1 and id > $2\n         order by id limit $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entries",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "description!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "5097b02b0eb122c7315b8aac8043959b672d5aaa65fd7f73233dde03734db957"
+}

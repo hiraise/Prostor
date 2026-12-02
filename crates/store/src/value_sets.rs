@@ -644,11 +644,43 @@ pub async fn user_allowed(
                 or (g.builtin = 'all_members' and p.member)
                 or exists(select 1 from group_members m where m.group_id = g.id and m.user_id = p.id)
            ) as "allowed!""#,
-        set,
-        user
+    set,
+    user
+)
+.fetch_one(db)
+.await
+}
+
+/// The logins a user set offers (the script API's `field.allowed`, 2.3e-1): its listed
+/// accounts plus the members of its listed groups, teams expanded as [`user_allowed`] does,
+/// the deleted and the guests out.
+pub async fn allowed_logins(
+    conn: &mut PgConnection,
+    set: SetId,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query!(
+        r#"with listed as (
+             select g.id from value_set_groups v join groups g on g.id = v.group_id
+             where v.set_id = $1
+             union
+             select t.group_id from value_set_groups v join team_groups t on t.team_id = v.group_id
+             where v.set_id = $1
+           ),
+           person as (
+             select user_id from value_set_users where set_id = $1
+             union
+             select m.user_id from listed l join group_members m on m.group_id = l.id
+           )
+           select distinct u.username from person p join users u on u.id = p.user_id
+           where u.disabled_at is null and u.deleted_at is null
+             and u.builtin is distinct from 'guest'
+             and u.builtin is distinct from 'automation'
+           order by u.username"#,
+        set
     )
-    .fetch_one(db)
+    .fetch_all(&mut *conn)
     .await
+    .map(|rows| rows.into_iter().map(|row| row.username).collect())
 }
 
 /// Values a field of this set may take (FLD-008…FLD-014): not archived, whose folded name holds

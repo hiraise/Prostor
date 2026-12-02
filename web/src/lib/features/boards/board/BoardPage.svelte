@@ -572,6 +572,7 @@
   onclose={() => {
     model.popup = null;
   }}
+  ondeleted={(issue: number) => model.deleted(issue)}
 />
 
 {#if overlay.current}
@@ -601,6 +602,14 @@
     flex-direction: column;
     min-width: 0;
     min-height: 100%;
+  }
+
+  /* A wide screen: the board is as tall as the window, and the grid alone scrolls — the name,
+     the toolbar and the footer stay, and so do the column headers, sticky at the top of the grid.
+     A phone keeps the page scroll: its top bar and toolbars would leave the cards no room. */
+  .page:not(.phone) {
+    height: 100dvh;
+    min-height: 0;
   }
 
   .header {
@@ -636,6 +645,11 @@
     min-width: 0;
   }
 
+  .page:not(.phone) .body {
+    align-items: stretch;
+    min-height: 0;
+  }
+
   .main {
     display: flex;
     flex: 1;
@@ -643,13 +657,15 @@
     min-width: 0;
   }
 
+  .page:not(.phone) .main {
+    min-height: 0;
+  }
+
   .side {
-    position: sticky;
-    top: var(--board-toolbar, 6rem);
     display: flex;
     flex: 0 0 20rem;
     flex-direction: column;
-    max-height: calc(100dvh - var(--board-toolbar, 6rem));
+    min-height: 0;
     padding: var(--space-4);
     border-right: 1px solid var(--color-border);
   }

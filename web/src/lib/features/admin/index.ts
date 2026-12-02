@@ -20,3 +20,8 @@ export { ensureGroups, groupKind, openGroup, type OpenedGroup } from './groups/g
 export { default as UserProfilePage } from './users/UserProfilePage.svelte';
 export { default as UsersPage } from './users/UsersPage.svelte';
 export { ensureDirectory, openProfile, type ProfileLookup } from './users/users.ts';
+// Rule sets (AUT-024, AUT-030): the list, the details panel and their calls. The project
+// «Правила» tab (AUT-025) takes the shared pieces by file: this barrel imports the projects
+// barrel, which exports that tab.
+export { default as AutomationPage } from './automation/AutomationPage.svelte';
+export { fetchRuleSets, type SetKind, setKind } from './automation/sets.ts';

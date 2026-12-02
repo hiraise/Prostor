@@ -35,6 +35,12 @@ pub struct Dictionary {
     pub sprints: Vec<String>,
     /// Special value names beyond the vocabulary's (`me`, dates…), where the projects have any.
     pub special: Vec<String>,
+    /// The folded command words of the attached action rules (CMD-022): instance-wide unique,
+    /// offered for the target projects.
+    pub actions: Vec<String>,
+    /// The names of the work types the target projects offer, folded (step 2.4 plan §11):
+    /// `log`'s `type:` matches them longest first, as a field's values.
+    pub time_types: Vec<String>,
 }
 
 /// Every problem the language reports. The parser raises the first two; resolution adds the
@@ -69,6 +75,11 @@ pub enum CommandCode {
     /// A board command with no sprint to mean (plan §4.5): a query board takes no removals, a
     /// sprint board may hold neither a current nor an auto-add sprint.
     CmdBoardNoSprints,
+    /// The `log` command's duration is missing or reads as none (step 2.4 plan §11).
+    CmdTimeDuration,
+    /// A field computed from time entries: no command writes it (step 2.4 plan §11); the param
+    /// `field` names it.
+    CmdComputedField,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +158,31 @@ pub enum Command {
     },
     /// A lone name, resolved by the bare-value order (plan §4.2).
     Value(Atom),
+    /// An action rule's command word (CMD-022): bare where no name of the projects' vocabulary
+    /// claims the word, else after the generic `action` prefix.
+    Action {
+        /// The `action` prefix; an empty span where the word stands bare.
+        word: Span,
+        name: Atom,
+    },
+    /// `log <duration> [type: <name>] [date: <date>] [<description>]` (step 2.4 plan §11):
+    /// one time entry on each issue. The command runs to the next command word. The duration
+    /// comes first, as typed — the service reads it with the work schedule; the two named
+    /// parts stand in the colon form only, so the description starts at the first word after
+    /// them.
+    Log {
+        /// The verb.
+        word: Span,
+        /// The words after it that a number starts, joined (`1h 30m`); `None` when none
+        /// follows. A run that is no duration stays for resolution to report.
+        duration: Option<Atom>,
+        /// `type: <name>`: the work type, or `none`.
+        kind: Option<Atom>,
+        /// `date: <date or date word>`.
+        date: Option<Atom>,
+        /// The description: the rest up to the next command word, a leading quote taken off.
+        text: Option<Atom>,
+    },
     /// An error node; the matching problem says what went wrong.
     Error(Span),
 }
@@ -177,6 +213,22 @@ impl Command {
                 word.to(value.span)
             }
             Self::Value(atom) => atom.span,
+            Self::Action { word, name } => word.to(name.span),
+            Self::Log {
+                word,
+                duration,
+                kind,
+                date,
+                text,
+            } => {
+                let end = [duration, kind, date, text]
+                    .into_iter()
+                    .flatten()
+                    .map(|part| part.span.end)
+                    .max()
+                    .unwrap_or(word.end);
+                Span::new(word.start, end)
+            }
         }
     }
 }
@@ -249,6 +301,10 @@ fn print_command(command: &Command, out: &mut String) {
         Command::Comment(_) => out.push_str("comment"),
         Command::Delete(_) => out.push_str("delete"),
         Command::Clone(_) => out.push_str("clone"),
+        Command::Action { name, .. } => {
+            out.push_str("action ");
+            push_atom(name, out);
+        }
         Command::Move { project, .. } => {
             out.push_str("move to ");
             push_atom(project, out);
@@ -316,6 +372,30 @@ fn print_command(command: &Command, out: &mut String) {
             push_atom(value, out);
         }
         Command::Value(atom) => push_atom(atom, out),
+        Command::Log {
+            duration,
+            kind,
+            date,
+            text,
+            ..
+        } => {
+            out.push_str("log");
+            if let Some(duration) = duration {
+                out.push(' ');
+                out.push_str(&duration.text);
+            }
+            for (name, atom) in [("type: ", kind), ("date: ", date)] {
+                if let Some(atom) = atom {
+                    out.push(' ');
+                    out.push_str(name);
+                    push_atom(atom, out);
+                }
+            }
+            if let Some(text) = text {
+                out.push(' ');
+                push_description(text, out);
+            }
+        }
         Command::Error(_) => {}
     }
 }
@@ -332,6 +412,30 @@ fn push_atom(atom: &Atom, out: &mut String) {
         out.push_str(&quote(&atom.text));
     } else {
         out.push_str(&atom.text);
+    }
+}
+
+/// A `log` command's description: quoted unless it reads back as itself — every token a plain
+/// word, no run naming a command word (it would end the description), no first word a number
+/// starts (the duration would take it), single spaces.
+fn push_description(atom: &Atom, out: &mut String) {
+    let text = atom.text.as_str();
+    let tokens = lex(text);
+    let word = |i: usize| &text[tokens[i].span.start..tokens[i].span.end];
+    let plain = !tokens.is_empty()
+        && tokens.iter().all(|token| token.kind == TokenKind::Word)
+        && !text.starts_with(|c: char| c.is_ascii_digit())
+        && text.split_whitespace().collect::<Vec<_>>().join(" ") == text
+        && !(0..tokens.len()).any(|i| {
+            words::command_word(&fold(word(i))).is_some()
+                || (tokens.get(i + 1).is_some()
+                    && words::command_word(&fold(&format!("{} {}", word(i), word(i + 1))))
+                        .is_some())
+        });
+    if plain {
+        out.push_str(text);
+    } else {
+        out.push_str(&quote(text));
     }
 }
 
@@ -426,6 +530,8 @@ impl Parser<'_> {
                     on: false,
                 }),
                 "visible_to" => self.visibility(span, Mode::Set),
+                "action" => self.action_word(span),
+                "log" => self.log(span),
                 "board" => self.board(span, Mode::Add),
                 "add" => self.multiple(span, Mode::Add),
                 "remove" => self.multiple(span, Mode::Remove),
@@ -438,6 +544,26 @@ impl Parser<'_> {
         }
         if let Some(value) = self.single_value() {
             self.commands.push(Command::Value(value));
+            return;
+        }
+        // An action word only where it names nothing else (CMD-022): a tag, a value or an
+        // account of the same name keeps its meaning bare, and the `action` prefix reaches the
+        // rule.
+        if self
+            .run_fold(1)
+            .is_some_and(|word| self.dict.actions.contains(&word))
+        {
+            let span = self.run_span(1);
+            let name = Atom {
+                text: self.run_text(1),
+                quoted: false,
+                span,
+            };
+            self.pos += 1;
+            self.commands.push(Command::Action {
+                word: Span::new(span.start, span.start),
+                name,
+            });
             return;
         }
         let span = self.bump();
@@ -456,6 +582,157 @@ impl Parser<'_> {
             }
         }
         None
+    }
+
+    /// A word a number starts: a part of the duration, wherever one is read.
+    fn number_word(&self, i: usize) -> bool {
+        self.kind(i) == Some(TokenKind::Word)
+            && self.slice(i).starts_with(|c: char| c.is_ascii_digit())
+    }
+
+    /// Where the command at the position ends: at the next unquoted word that names a command
+    /// word, or at the end of the line.
+    fn body_end(&self) -> usize {
+        let text = self.text;
+        let word = |i: usize| &text[self.span(i).start..self.span(i).end];
+        let mut i = self.pos;
+        while i < self.tokens.len() {
+            if self.kind(i) == Some(TokenKind::Word) {
+                let one = fold(word(i));
+                let two = (self.kind(i + 1) == Some(TokenKind::Word))
+                    .then(|| format!("{one} {}", fold(word(i + 1))));
+                if words::command_word(&one).is_some()
+                    || two
+                        .as_deref()
+                        .is_some_and(|two| words::command_word(two).is_some())
+                {
+                    return i;
+                }
+            }
+            i += 1;
+        }
+        self.tokens.len()
+    }
+
+    /// `log <duration> [type: <name>] [date: <date>] [<description>]` (step 2.4 plan §11). The
+    /// command runs to the next command word. The duration comes first: the words a number
+    /// starts, as typed — the service reads them with the work schedule; then `type:` and
+    /// `date:` in the colon form, in either order; the rest is the description, which opens on
+    /// a quote to hold a command word. A duration that reads as none stays for resolution to
+    /// report; only a named part with no value, or twice, fails here.
+    fn log(&mut self, word: Span) {
+        let dict = self.dict;
+        let text = self.text;
+        let end = self.body_end();
+        // A refusal covers the whole command, up to the next command word.
+        let whole = word.to(self.span(end - 1));
+        let mut duration = None;
+        let mut run: Vec<&str> = Vec::new();
+        let start = self.span(self.pos).start;
+        while self.pos < end && self.number_word(self.pos) {
+            run.push(&text[self.span(self.pos).start..self.span(self.pos).end]);
+            self.pos += 1;
+        }
+        if !run.is_empty() {
+            duration = Some(Atom {
+                text: run.join(" "),
+                quoted: false,
+                span: Span::new(start, self.span(self.pos - 1).end),
+            });
+        }
+        let mut kind = None;
+        let mut date = None;
+        while self.pos + 1 < end
+            && self.kind(self.pos) == Some(TokenKind::Word)
+            && self.kind(self.pos + 1) == Some(TokenKind::Colon)
+            && let Some(name) = words::keyword(
+                &self.run_fold(1).unwrap_or_default(),
+                &[words::Kind::EntryAttribute],
+            )
+        {
+            let head = self.run_span(1).to(self.span(self.pos + 1));
+            let taken = match name.key {
+                "type" => &mut kind,
+                _ => &mut date,
+            };
+            self.pos += 2;
+            // A part twice is a shape the command does not have; one with no value is missing.
+            if taken.is_some() {
+                self.problem(CommandCode::CmdWrongKind, head);
+                self.pos = end;
+                self.commands.push(Command::Error(whole));
+                return;
+            }
+            let classes: Vec<&[String]> = if name.key == "type" {
+                vec![dict.time_types.as_slice()]
+            } else {
+                Vec::new()
+            };
+            let Some(atom) = self
+                .class_atom(&classes, true)
+                .or_else(|| self.literal_atom())
+            else {
+                self.problem(CommandCode::CmdValueExpected, head);
+                self.pos = end;
+                self.commands.push(Command::Error(whole));
+                return;
+            };
+            *taken = Some(atom);
+        }
+        let mut description = None;
+        if self.pos < end {
+            let first = self.pos;
+            let last = self.span(end - 1).end;
+            let mut parts: Vec<String> = Vec::new();
+            let mut rest = self.span(first).start;
+            let mut quoted = false;
+            if let Some(TokenKind::Quoted { closed }) = self.kind(first) {
+                // A quote opens the description to hold a word the parser would command.
+                let span = self.span(first);
+                let inner = if closed { span.end - 1 } else { span.end };
+                parts.push(unescape(text.get(span.start + 1..inner).unwrap_or("")));
+                rest = span.end;
+                quoted = true;
+            }
+            let tail = text.get(rest..last).unwrap_or("").trim();
+            if !tail.is_empty() {
+                parts.push(tail.to_owned());
+            }
+            let joined = parts.join(" ");
+            let value = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !value.is_empty() {
+                description = Some(Atom {
+                    text: value,
+                    quoted,
+                    span: Span::new(self.span(first).start, last),
+                });
+            }
+            self.pos = end;
+        }
+        self.commands.push(Command::Log {
+            word,
+            duration,
+            kind,
+            date,
+            text: description,
+        });
+    }
+
+    /// The generic `action` prefix (CMD-022): the next word must be an action rule's command
+    /// word, which the bare form also accepts — the prefix exists to reach a word that collides
+    /// with the projects' own vocabulary.
+    fn action_word(&mut self, word: Span) {
+        let dict = self.dict;
+        // Only a word of the actions class: the prefix exists to name one exactly, so a free
+        // word after it is an unknown value, not a literal to pass along.
+        match self.class_atom(&[&dict.actions], false) {
+            Some(name) => self.commands.push(Command::Action { word, name }),
+            None => {
+                let span = self.span(self.pos);
+                self.problem(CommandCode::CmdUnknownValue, span);
+                self.commands.push(Command::Error(word));
+            }
+        }
     }
 
     fn move_to(&mut self, word: Span) {
@@ -777,6 +1054,8 @@ mod tests {
             boards: vec!["board one".into()],
             sprints: vec!["sprint 1".into()],
             special: vec!["unassigned".into()],
+            actions: vec!["close loop".into(), "web".into()], // folded, like every name
+            time_types: vec!["development".into(), "code review".into()],
         }
     }
 
@@ -829,6 +1108,69 @@ mod tests {
             [Command::Comment(sp("Комментарий", "Комментарий"))]
         );
         assert_eq!(parse(""), CommandList::default());
+    }
+
+    /// cmd_022: an action rule's word is a command of its own — bare, or after the generic
+    /// `action` prefix, which is also the canonical form the history keeps.
+    #[test]
+    fn cmd_022_an_action_word_parses_bare_and_after_the_prefix() {
+        // Bare: no prefix, and the command's span is the word's.
+        let text = "tag web close-loop";
+        assert_eq!(
+            parse(text).commands,
+            [
+                Command::Tag {
+                    word: sp(text, "tag"),
+                    add: true,
+                    name: a(text, "web", false),
+                },
+                Command::Action {
+                    word: Span::new(8, 8),
+                    name: a(text, "close-loop", false),
+                },
+            ]
+        );
+        assert!(parse(text).problems.is_empty());
+
+        // The prefix: the command's span covers both, the atom stays on the word.
+        let text = "action close-loop";
+        let list = parse(text);
+        assert_eq!(
+            list.commands,
+            [Command::Action {
+                word: sp(text, "action"),
+                name: a(text, "close-loop", false),
+            }]
+        );
+        assert!(list.problems.is_empty());
+        assert_eq!(list.commands[0].span(), sp(text, "action close-loop"));
+        assert_eq!(print_commands(&list), "action close-loop");
+        assert_eq!(
+            print_commands(&parse("Действие close-loop")),
+            "action close-loop"
+        );
+
+        // A word the projects' vocabulary already owns — the tag here — keeps its meaning
+        // bare; the prefix reaches the rule of the same word.
+        assert_eq!(
+            parse("web").commands,
+            [Command::Value(a("web", "web", false))]
+        );
+        let text = "action web";
+        assert_eq!(
+            parse(text).commands,
+            [Command::Action {
+                word: sp(text, "action"),
+                name: a(text, "web", false),
+            }]
+        );
+
+        // After the prefix a free word is an unknown value — never a literal to pass along;
+        // bare, a word no attached rule declares is an unknown word as before.
+        let list = parse("action telepathy");
+        assert_eq!(list.problems[0].code, CommandCode::CmdUnknownValue);
+        let list = parse("telepathy");
+        assert_eq!(list.problems[0].code, CommandCode::CmdUnknownWord);
     }
 
     #[test]
@@ -1398,5 +1740,157 @@ mod tests {
                 project: a("Move  To demo", "demo", false),
             }]
         );
+    }
+
+    /// cmd_018: `log` — the duration first, `type:` and `date:` in the colon form, the
+    /// description up to the next command word.
+    #[test]
+    fn cmd_018_log_forms() {
+        #[allow(clippy::type_complexity)]
+        fn parts(
+            list: &CommandList,
+        ) -> (
+            &Span,
+            &Option<Atom>,
+            &Option<Atom>,
+            &Option<Atom>,
+            &Option<Atom>,
+        ) {
+            match &list.commands[0] {
+                Command::Log {
+                    word,
+                    duration,
+                    kind,
+                    date,
+                    text,
+                } => (word, duration, kind, date, text),
+                other => panic!("{other:?}"),
+            }
+        }
+        // Spaces between the units or none; Russian units and words.
+        for (text, typed) in [
+            ("log 1h 30m", "1h 30m"),
+            ("log 1h30m", "1h30m"),
+            ("log 90m", "90m"),
+            ("Записать 1н 30м", "1н 30м"),
+        ] {
+            let list = parse(text);
+            assert!(list.problems.is_empty(), "{text}: {:?}", list.problems);
+            let (word, duration, kind, date, body) = parts(&list);
+            assert_eq!(word, &sp(text, text.split(' ').next().unwrap()), "{text}");
+            assert_eq!(duration.as_ref().map(|d| d.text.as_str()), Some(typed));
+            assert!(kind.is_none() && date.is_none() && body.is_none(), "{text}");
+            assert_eq!(list.commands[0].span(), sp(text, text));
+        }
+        // The named parts in either order, then the description; a type may run over words.
+        let text = "log 2h type: Development date: 2026-11-03 fixed the ring";
+        let list = parse(text);
+        assert!(list.problems.is_empty(), "{:?}", list.problems);
+        let (_, duration, kind, date, body) = parts(&list);
+        assert_eq!(duration, &Some(a(text, "2h", false)));
+        assert_eq!(kind, &Some(a(text, "Development", false)));
+        assert_eq!(date, &Some(a(text, "2026-11-03", false)));
+        assert_eq!(body, &Some(a(text, "fixed the ring", false)));
+        assert_eq!(list.commands.len(), 1);
+
+        let text = "Записать 2ч дата: вчера тип: Code Review \"исправил кольцо\"";
+        let list = parse(text);
+        assert!(list.problems.is_empty(), "{:?}", list.problems);
+        let (_, duration, kind, date, body) = parts(&list);
+        assert_eq!(duration, &Some(a(text, "2ч", false)));
+        assert_eq!(kind, &Some(a(text, "Code Review", false)));
+        assert_eq!(date, &Some(a(text, "вчера", false)));
+        let body = body.as_ref().unwrap();
+        assert_eq!((body.text.as_str(), body.quoted), ("исправил кольцо", true));
+        assert_eq!(body.span, sp(text, "\"исправил кольцо\""));
+        assert_eq!(list.commands[0].span(), sp(text, text));
+
+        // A description opens on a quote to hold a command word; unquoted, the word starts the
+        // next command.
+        let text = "log 1h \"delete the cache\"";
+        assert_eq!(
+            parts(&parse(text)).4,
+            &Some(qa(text, "\"delete the cache\""))
+        );
+        let text = "log 1h \"delete\" the cache";
+        assert_eq!(
+            parts(&parse(text))
+                .4
+                .as_ref()
+                .map(|body| body.text.as_str()),
+            Some("delete the cache")
+        );
+        let list = parse("log 1h delete");
+        assert!(parts(&list).4.is_none());
+        assert!(matches!(list.commands[1], Command::Delete(_)));
+        let text = "log 1h fixed the tag web";
+        let list = parse(text);
+        assert_eq!(parts(&list).4, &Some(a(text, "fixed the", false)));
+        assert!(matches!(list.commands[1], Command::Tag { .. }));
+
+        // No duration: what follows stays for resolution to refuse.
+        for text in ["log", "log type: Dev", "log delete"] {
+            let list = parse(text);
+            let (word, duration, _, _, _) = parts(&list);
+            assert!(duration.is_none(), "{text}");
+            assert_eq!(word, &sp(text, "log"));
+        }
+        assert_eq!(
+            parts(&parse("log type: Dev")).2,
+            &Some(a("log type: Dev", "Dev", false))
+        );
+        // A word a number starts is no description's first word: the duration takes it.
+        let text = "log 1h 30x fix";
+        let list = parse(text);
+        assert_eq!(parts(&list).1, &Some(a(text, "1h 30x", false)));
+        assert_eq!(parts(&list).4, &Some(a(text, "fix", false)));
+        // A named part with no value, or twice, is the parser's own refusal.
+        for text in ["log 1h type:", "log 1h date:", "log 1h type: A type: B"] {
+            let list = parse(text);
+            assert_eq!(list.commands, [Command::Error(sp(text, text))], "{text}");
+        }
+        assert_eq!(
+            parse("log 1h type:").problems[0].code,
+            CommandCode::CmdValueExpected
+        );
+        assert_eq!(
+            parse("log 1h type: A type: B").problems[0].code,
+            CommandCode::CmdWrongKind
+        );
+    }
+
+    /// cmd_018: the canonical text — the English verb and part names, a description quoted only
+    /// where it would not read back — and what prints reads back to itself.
+    #[test]
+    fn cmd_018_log_prints_and_reads_back() {
+        assert_eq!(
+            print_commands(&parse(
+                "Записать 1h30м тип: Development дата: сегодня \"delete the cache\""
+            )),
+            "log 1h30м type: Development date: сегодня \"delete the cache\""
+        );
+        assert_eq!(
+            print_commands(&parse("log 1h fixed the ring")),
+            "log 1h fixed the ring"
+        );
+        assert_eq!(
+            print_commands(&parse("log 1h \"delete\" the  cache")),
+            "log 1h \"delete the cache\""
+        );
+        for text in [
+            "log 1h \"2FA login\"",
+            "log 1h \"fix(a, b)\"",
+            "log 1h type: \"delete\"",
+        ] {
+            assert_eq!(print_commands(&parse(text)), text);
+        }
+        for text in [
+            "Записать 1h 30м дата: вчера",
+            "log 1h \"delete\" the  cache",
+            "log 1h type: Development fixed it",
+        ] {
+            let printed = print_commands(&parse(text));
+            assert_eq!(print_commands(&parse(&printed)), printed, "{text}");
+        }
     }
 }

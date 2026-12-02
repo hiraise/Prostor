@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from rule_module_projects where project_id = $2\n           and module_id in (select id from rule_modules where rule_set_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2e385108782a90979fecd350f302192bbeb11db74ee4bb5cf20c6097c08dfc3"
+}

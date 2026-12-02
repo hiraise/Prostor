@@ -11,12 +11,12 @@ use prostor_api::fields::{FieldRef, IssueImpact};
 use prostor_api::issues::{
     ActivityDirection, ActivityItem, ActivityPage, ActivityQuery, Audience, AudienceCandidates,
     CandidateQuery, ChangeValues, CloneDraftsAnswer, CloneDraftsRequest, CloneOfRef, CommentItem,
-    ExportFormat, ExportRequest, FieldOptions, FieldOptionsQuery, FieldValueChange,
-    FieldValueInput, FieldValuesChange, HeldValue, HistoryItem, HistoryKind, HistoryOrigin, Issue,
-    IssueAbilities, IssueAnswer, IssueBatch, IssueBatchRequest, IssueField, IssuePage, IssuePatch,
-    IssuePlace, LoggedBoard, LoggedFile, LoggedValue, MentionCandidates, MentionQuery, MoveChange,
-    MoveIssue, MoveOutcome, MovePreview, MovePreviewQuery, MoveResult, NewIssue, NewTag,
-    OptionValue, Tag, TagPatch, TagQuery, TagRef, TagSharing,
+    ExportFormat, ExportRequest, FieldOptions, FieldOptionsQuery, FieldTransition,
+    FieldValueChange, FieldValueInput, FieldValuesChange, HeldValue, HistoryItem, HistoryKind,
+    HistoryOrigin, Issue, IssueAbilities, IssueAnswer, IssueBatch, IssueBatchRequest, IssueField,
+    IssuePage, IssuePatch, IssuePlace, LoggedBoard, LoggedFile, LoggedValue, MentionCandidates,
+    MentionQuery, MoveChange, MoveIssue, MoveOutcome, MovePreview, MovePreviewQuery, MoveResult,
+    NewIssue, NewTag, OptionValue, Tag, TagPatch, TagQuery, TagRef, TagSharing, TimeEntryItem,
 };
 use prostor_api::links::{LoggedLink as ApiLoggedLink, SubtaskCount};
 use prostor_api::page::{Page, PageQuery};
@@ -248,6 +248,7 @@ pub(crate) fn issue(
             .parent
             .as_ref()
             .and_then(|(l, p)| issue_brief(l, std::slice::from_ref(p))),
+        time: view.time.as_ref().map(crate::time::issue_time),
         version: i.version,
         text_version: i.text_version,
     }
@@ -538,6 +539,15 @@ pub async fn field_options(
             more: found.more,
             can_add_value: found.can_add_value,
             set: found.set,
+            governed: found.governed,
+            transitions: found
+                .transitions
+                .iter()
+                .map(|transition| FieldTransition {
+                    name: transition.name.clone(),
+                    value: option_value(&transition.value),
+                })
+                .collect(),
         },
     ))
 }
@@ -1468,6 +1478,11 @@ fn history_item(
             | ChangeKind::CommentEdited
             | ChangeKind::CommentDeleted
             | ChangeKind::CommentRestored => return None,
+            // Time records are stream items of their own or none (TIME-034).
+            ChangeKind::TimeAdded
+            | ChangeKind::TimeEdited
+            | ChangeKind::TimeDeleted
+            | ChangeKind::TimeRestored => return None,
         },
         field: field.map(field_ref).map(|f: FieldRef| f),
         removed: side(entry.removed.as_ref()),
@@ -1598,12 +1613,13 @@ fn activity_query(query: &ActivityQuery) -> Result<activity::Query, ApiError> {
     };
     let comments = query.comments.unwrap_or(true);
     let changes = query.changes.unwrap_or(true);
-    if !comments && !changes {
+    let time = query.time.unwrap_or(true);
+    if !comments && !changes && !time {
         return Err(ApiError::invalid(vec![
             prostor_api::error::FieldError::new(
                 "changes",
                 "required",
-                "show comments, changes or both",
+                "show comments, changes, time entries or several of them",
             ),
         ]));
     }
@@ -1614,6 +1630,7 @@ fn activity_query(query: &ActivityQuery) -> Result<activity::Query, ApiError> {
     Ok(activity::Query {
         comments,
         changes,
+        time,
         from: query.from,
         direction,
         limit,
@@ -1650,6 +1667,14 @@ fn activity_answer(state: &AppState, viewer: &Access, page: &ServiceActivity) ->
                             .iter()
                             .filter(|f| f.file.comment_id == Some(comment.comment.id)),
                     ),
+                })))
+            }
+            Item::Time { entry, id } => {
+                let found = page.time.entries.iter().find(|e| e.id == *id)?;
+                Some(ActivityItem::Time(Box::new(TimeEntryItem {
+                    id: entry.id,
+                    at: entry.at,
+                    entry: crate::time::entry(state, viewer, &page.time, found)?,
                 })))
             }
         })

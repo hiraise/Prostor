@@ -5,6 +5,7 @@
   // tag and assignee entries open the pickers of §8.3; export (2.2b-3) adds its entries here.
   import { MediaQuery } from 'svelte/reactivity';
 
+  import * as automation from '#lib/features/automation/actions/messages.ts';
   import { NARROW } from '#lib/theme/breakpoints.ts';
   import Button from '#lib/ui/Button.svelte';
 
@@ -24,6 +25,9 @@
     /** The link, tag and assignee flows need the update right (§8.3); the server checks anyway. */
     canChange: boolean;
     oncommands: () => void;
+    /** «Автоматизация»: the command dialog on the action words (AUT-007).
+     */
+    onautomate: () => void;
     /** Opens the link picker of §8.3. */
     onlink: () => void;
     /** Opens the tag picker of §8.3. */
@@ -48,6 +52,7 @@
     canDelete,
     canChange,
     oncommands,
+    onautomate,
     onlink,
     ontag,
     onassignee,
@@ -96,6 +101,9 @@
       {/if}
       <Button variant="secondary" onclick={oncommands}>{issueMessages.commandsMenu()}</Button>
       {#if canChange}
+        <Button variant="secondary" onclick={onautomate}>{automation.group()}</Button>
+      {/if}
+      {#if canChange}
         <Button variant="secondary" onclick={onlink}>{m.addLinkSelection()}</Button>
         <Button variant="secondary" onclick={ontag}>{m.tagSelection()}</Button>
         <Button variant="secondary" onclick={onassignee}>{m.assigneeSelection()}</Button>
@@ -126,6 +134,11 @@
       <Button variant="secondary" size="sm" onclick={oncommands}>
         {issueMessages.commandsMenu()}
       </Button>
+      {#if canChange}
+        <Button variant="secondary" size="sm" onclick={onautomate}>
+          {automation.group()}
+        </Button>
+      {/if}
       {#if canChange}
         <Button variant="secondary" size="sm" onclick={onlink}>{m.addLinkSelection()}</Button>
         <Button variant="secondary" size="sm" onclick={ontag}>{m.tagSelection()}</Button>

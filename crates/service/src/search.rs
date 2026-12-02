@@ -272,7 +272,7 @@ pub async fn check(
     })
 }
 
-async fn prepare(
+pub(crate) async fn prepare(
     conn: &mut PgConnection,
     viewer: &Access,
     input: &SearchInput,
@@ -635,10 +635,22 @@ pub(crate) async fn resolve_parsed(
             .into_iter()
             .collect();
     }
+    if needs.overrun {
+        cat.tracking = catalog::tracking(&mut *conn, &scope).await?;
+    }
+    if needs.time_types || !needs.time_names.is_empty() {
+        // The entry attributes a group names, with the work type; their values by their names.
+        let names: Vec<String> = needs.time_names.iter().cloned().collect();
+        cat.time_attributes = catalog::time_attributes(&mut *conn, &scope, &names, false).await?;
+        let attributes: Vec<i64> = cat.time_attributes.iter().map(|a| a.id).collect();
+        cat.time_values =
+            catalog::time_values(&mut *conn, &scope, &attributes, &words, false).await?;
+    }
 
     let ctx = Ctx {
         me: viewer.user(),
         clock,
+        schedule: crate::time::schedule(&mut *conn).await?,
         private_readable: union(
             viewer.projects_with(Permission::IssuePrivateRead),
             viewer.projects_with(Permission::VisibilityBypass),
@@ -753,6 +765,8 @@ pub(crate) fn visibility_over(
         create_only,
         bypass: live(viewer.projects_with(Permission::VisibilityBypass)),
         comment_read: live(viewer.projects_with(Permission::CommentRead)),
+        time_read: live(viewer.projects_with(Permission::TimeRead)),
+        time_create: live(viewer.projects_with(Permission::TimeCreate)),
         groups: viewer.groups().to_vec(),
         within: None,
     }

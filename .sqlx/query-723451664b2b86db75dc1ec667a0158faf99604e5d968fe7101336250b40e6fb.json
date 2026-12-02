@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select attribute_id, count(*) as \"count!\" from time_attribute_values\n         where attribute_id = any($1) and project_id is null\n         group by attribute_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attribute_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "attribute_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "723451664b2b86db75dc1ec667a0158faf99604e5d968fe7101336250b40e6fb"
+}

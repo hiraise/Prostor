@@ -1,6 +1,7 @@
 <script lang="ts">
   // «Ещё» of the issue page (ISS-017, P1 part): the copy actions (UI-006), «Прикрепить файлы»,
-  // «Клонировать» when the project allows it (AUT-066), and «Удалить» for those who may delete.
+  // «Клонировать» when the project allows it (AUT-066), the action rules of the project
+  // (AUT-007), and «Удалить» for those who may delete.
   // Items without the right are not shown; on wide screens «Добавить тег» and «Связать» are
   // icons in the title row, on phones they join this menu.
   import Copy from '@lucide/svelte/icons/copy';
@@ -16,8 +17,15 @@
   import Tag from '@lucide/svelte/icons/tag';
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Zap from '@lucide/svelte/icons/zap';
 
   import type { Issue } from '#lib/api/schema.gen.ts';
+  import {
+    actionsOf,
+    askActions,
+    startAction,
+  } from '#lib/features/automation/actions/actions.svelte.ts';
+  import * as automation from '#lib/features/automation/actions/messages.ts';
   import * as common from '#lib/i18n/messages/common.ts';
   import { can } from '#lib/session/index.ts';
   import { copyLink, copyText } from '#lib/ui/copy.ts';
@@ -63,9 +71,11 @@
   }: Props = $props();
 
   // The project's `clone_issue` toggle (AUT-066), looked up before the menu can open and cached
-  // per project in the clone module: the items appear when it lands.
-  function wantCloning(): void {
+  // per project in the clone module: the items appear when it lands. The project's action rules
+  // (AUT-007) are asked for the same way.
+  function prepare(): void {
     if (!issue.draft) askCloning(issue.project.id);
+    askActions(issue);
   }
   const mayClone = $derived(
     !issue.draft && cloningKnown(issue.project.id) && can('issue.create', issue.project.id),
@@ -176,6 +186,21 @@
         },
       );
     }
+    const actions = issue.can.update ? actionsOf(issue) : [];
+    if (actions.length > 0) {
+      if (entries.length > 0) entries.push({ type: 'separator' });
+      entries.push({
+        type: 'group',
+        label: automation.group(),
+        items: actions.map((action) => ({
+          type: 'action' as const,
+          // One that asks for a value opens a dialog first: the ellipsis says so (AUT-009).
+          label: action.input !== null ? `${action.title}…` : action.title,
+          icon: Zap,
+          onSelect: () => startAction(issue.id, { kind: 'issue', id: issue.id }, action),
+        })),
+      });
+    }
     if (before > 0 && entries.length > before) entries.splice(before, 0, { type: 'separator' });
     if (issue.can.delete) {
       if (entries.length > 0) entries.push({ type: 'separator' });
@@ -198,9 +223,9 @@
         icon={Ellipsis}
         variant="secondary"
         label={m.more()}
-        onfocus={wantCloning}
-        onpointerenter={wantCloning}
-        onpointerdown={wantCloning}
+        onfocus={prepare}
+        onpointerenter={prepare}
+        onpointerdown={prepare}
         {...props}
       />
     {/snippet}

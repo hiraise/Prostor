@@ -84,6 +84,30 @@ test('BRD-050, BRD-054, BRD-077, BRD-079, BRD-080, BRD-096: parent lanes and the
   await page.goto(`/boards/${id}`);
   await expect(cellCards(page, column, 'Login')).toHaveText(['Alpha']);
 
+  // A desktop's board is as tall as the window — the page does not scroll, the grid does — and
+  // its column headers take at least the whole room of the grid: exactly it when the columns fit,
+  // more when they do not and the grid scrolls sideways (owner, 2026-12-01).
+  if (!phone) {
+    const layout = await page.evaluate(() => {
+      const boardPage = document.querySelector<HTMLElement>('main > .page');
+      const grid = document.querySelector<HTMLElement>('.grid');
+      const heads = document.querySelector<HTMLElement>('.grid > .heads');
+      if (!boardPage || !grid || !heads) return null;
+      const style = getComputedStyle(grid);
+      return {
+        pageHeight: boardPage.getBoundingClientRect().height,
+        windowHeight: window.innerHeight,
+        headsWidth: heads.getBoundingClientRect().width,
+        room:
+          grid.clientWidth -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight),
+      };
+    });
+    expect(layout?.pageHeight).toBeCloseTo(layout?.windowHeight ?? 0, 0);
+    expect(layout?.headsWidth ?? 0).toBeGreaterThanOrEqual((layout?.room ?? Infinity) - 0.5);
+  }
+
   // Alpha moves to «Checkout» and becomes its subtask.
   if (phone) {
     const current = await json<Issue>(api.get(`/api/v1/issues/${String(alpha.id)}`));
@@ -111,15 +135,14 @@ test('BRD-050, BRD-054, BRD-077, BRD-079, BRD-080, BRD-096: parent lanes and the
   await expect.poll(() => parentOf(page, alpha.id)).toBe('Checkout');
 
   // A card made in the cell of «Login» is a subtask of it: the new-issue form opens on the
-  // cell's draft, and «Create» publishes and opens the new issue's page. Back on the board
-  // the card sits in its cell.
+  // cell's draft, and «Create» publishes it and stays on the board (owner, 2026-12-01): the
+  // card lands in its cell.
   await page.getByRole('button', { name: `Add a card to “${column} · Login”` }).click();
   const form = page.getByRole('form', { name: 'New issue form' });
   await form.getByRole('textbox', { name: 'Summary' }).fill('Delta');
   await form.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(form).toBeHidden();
-  await expect(page.getByRole('heading', { level: 1, name: 'Delta' })).toBeVisible();
-  await page.goto(`/boards/${id}`);
+  await expect(page).toHaveURL(new RegExp(`/boards/${id}`));
   await expect(cellCards(page, column, 'Login')).toHaveText(['Delta']);
   const delta = page.locator('article').filter({ hasText: 'Delta' });
   const deltaId = (await delta.locator('.id a').textContent())?.trim() ?? '';

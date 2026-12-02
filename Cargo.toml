@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "tools/bench"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-or-later"
@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 # Our crates
 prostor-api = { path = "crates/api" }
+prostor-script = { path = "crates/script" }
 prostor-domain = { path = "crates/domain" }
 prostor-files = { path = "crates/files" }
 prostor-markup = { path = "crates/markup" }
@@ -21,7 +22,7 @@ prostor-service = { path = "crates/service" }
 prostor-store = { path = "crates/store" }
 prostor-testkit = { path = "crates/testkit" }
 
-axum = { version = "0.8.9", features = ["macros", "ws"] }
+axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 tokio = { version = "1.54.0", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 tokio-util = "0.7.20"
 tower = "0.5.3"
@@ -72,6 +73,13 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 jiff = { version = "0.2.38", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 # XLSX export (QRY-084): pure Rust, no runtime and no C.
 rust_xlsxwriter = { version = "0.79", default-features = false }
+# The automation sandbox (D-010, step 2.3a-2): QuickJS runtime with limits, the module loader.
+rquickjs = { version = "0.14.0", default-features = false, features = ["loader", "std"] }
+# TypeScript is stripped before load (D-010): erasable syntax only, offsets kept, so errors keep
+# the author's line numbers (AUT-014). The plan's candidate (oxc) publishes no strip-only crate.
+swc_next_type_strip = "0.7.0"
+# Quartz cron parse for scheduled rules (step 2.3 §7.1, AUT-005's validation half).
+cron = "0.17.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

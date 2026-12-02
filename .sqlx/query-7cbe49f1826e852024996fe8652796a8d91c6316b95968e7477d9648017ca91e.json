@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select key, value, secret_text is not null as \"has_secret!\"\n           from rule_settings\n           where rule_set_id = $1 and project_id is not distinct from $2 order by key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rule_settings",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "rule_settings",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "has_secret!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "7cbe49f1826e852024996fe8652796a8d91c6316b95968e7477d9648017ca91e"
+}

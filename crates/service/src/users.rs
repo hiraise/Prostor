@@ -432,6 +432,11 @@ pub async fn update_identity(
     if current.is_guest() {
         return Err(Error::Conflict("the guest account has no profile to edit"));
     }
+    if current.is_automation() {
+        return Err(Error::Conflict(
+            "the automation account acts for the server and has no profile to edit",
+        ));
+    }
     let new_email = email.filter(|email| {
         current
             .email
@@ -616,6 +621,11 @@ pub async fn disable(
             "the guest account is disabled until guest access arrives",
         ));
     }
+    if found.iter().any(User::is_automation) {
+        return Err(Error::Conflict(
+            "the automation account acts for the server and cannot be disabled",
+        ));
+    }
     users::disable(
         &mut tx,
         &ids,
@@ -648,6 +658,11 @@ pub async fn enable(pool: &PgPool, actor: &Access, ids: &[UserId]) -> Result<()>
     let found = lock_all(&mut tx, &ids).await?;
     if found.iter().any(User::is_guest) {
         return Err(Error::Conflict("guest access arrives in a later version"));
+    }
+    if found.iter().any(User::is_automation) {
+        return Err(Error::Conflict(
+            "the automation account acts for the server and cannot be disabled",
+        ));
     }
     users::enable(&mut tx, &ids).await?;
     for id in &ids {
@@ -724,6 +739,9 @@ pub async fn delete(
     {
         return Err(Error::Conflict("the guest account cannot be deleted"));
     }
+    if found.iter().any(User::is_automation) {
+        return Err(Error::Conflict("the automation account cannot be deleted"));
+    }
     api_tokens::delete_for_users(&mut tx, &ids).await?;
     sessions::delete_for_users(&mut tx, &ids).await?;
     groups::remove_from_all(&mut tx, &ids).await?;
@@ -759,6 +777,7 @@ pub async fn delete(
     keys.extend(prostor_store::uploads::delete_of_owners(&mut tx, &ids).await?);
     crate::files::queue_removal(&mut tx, keys).await?;
     prostor_store::issues::delete_drafts_of(&mut tx, &ids).await?;
+    prostor_store::time::entries::delete_drafts_of_users(&mut tx, &ids).await?;
     prostor_store::tags::pass_from_deleted(&mut tx, &ids, heir).await?;
     prostor_store::saved_searches::pass_from_deleted(&mut tx, &ids, heir).await?;
     prostor_store::boards::pass_from_deleted(&mut tx, &ids, heir).await?;

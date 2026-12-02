@@ -220,6 +220,10 @@ pub struct Issue {
     /// answers about one issue; `null` in lists.
     #[schema(required = true)]
     pub parent: Option<IssueBrief>,
+    /// Its time tracking with what its subtasks add (TIME-041). Filled in answers about one
+    /// issue: `null` when the project does not track time and the issue has no entry.
+    #[schema(required = true)]
+    pub time: Option<crate::time::IssueTime>,
     pub version: i64,
     /// Send it with edits of the summary or description (ISS-051).
     pub text_version: i64,
@@ -594,12 +598,24 @@ pub struct CommentItem {
     pub comment: Comment,
 }
 
-/// One item of an issue's activity stream.
+/// A time entry in the stream, at its logging (TIME-034). A deleted entry is a placeholder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct TimeEntryItem {
+    /// The record's ID: a cursor of the stream.
+    pub id: i64,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub entry: crate::time::TimeEntry,
+}
+
+/// One item of an issue's activity stream: a change record, a comment or a time entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ActivityItem {
     Change(Box<HistoryItem>),
     Comment(Box<CommentItem>),
+    /// Logged time, at its logging record (TIME-034).
+    Time(Box<TimeEntryItem>),
 }
 
 /// Which way an activity page goes.
@@ -626,6 +642,9 @@ pub struct ActivityQuery {
     pub comments: Option<bool>,
     /// Show change records; default `true` (HIST-008).
     pub changes: Option<bool>,
+    /// Show time entries; default `true` (HIST-008, TIME-034). With comments and changes off,
+    /// the page holds time entries alone.
+    pub time: Option<bool>,
     /// The page around this comment instead: the comment, older and newer items, newest first
     /// (CNT-007). `from` and `direction` are ignored.
     pub around_comment: Option<i64>,
@@ -701,6 +720,27 @@ pub struct FieldOptions {
     /// The field's set, where a value added from the picker goes (`POST /value-sets/{id}/values`).
     #[schema(required = true)]
     pub set: Option<i64>,
+    /// A state machine governs the field (AUT-010): the control lists `transitions`, and the
+    /// write path refuses every other value.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub governed: bool,
+    /// What a governed field's control lists: the transitions from the state the issue holds,
+    /// or its states when the issue holds none of them. Empty for any other field.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub transitions: Vec<FieldTransition>,
+}
+
+/// One line of a governed field's list (AUT-010): a transition and the value it lands on, or
+/// a state offered directly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct FieldTransition {
+    /// The transition's name; `null` for a state offered directly.
+    #[schema(required = true)]
+    pub name: Option<String>,
+    /// The value the choice saves: the transition's target state.
+    pub value: OptionValue,
 }
 
 /// A value as a picker offers it: what an issue holds, and for versions their release (FLD-047).

@@ -547,9 +547,19 @@ pub async fn add(
     let (from, project) = crate::issues::checked(&mut tx, actor, found).await?;
     crate::projects::require_active(&project)?;
     let mut batch = Batch::new();
-    let added = add_locked(&mut tx, &mut batch, actor, origin, &from, input, silent).await?;
-    // The behaviors hear the links of a built-in type before the change's own records (§3.5).
     let mut ctx = crate::rules::Ctx::new(actor);
+    let added = add_locked(
+        &mut tx,
+        &mut batch,
+        actor,
+        origin,
+        &from,
+        input,
+        silent,
+        &mut ctx.journal,
+    )
+    .await?;
+    // The behaviors hear the links of a built-in type before the change's own records (§3.5).
     let mut rule_records = Vec::new();
     if let Some((kind, issue_is_source)) = added.builtin
         && !added.added.is_empty()
@@ -572,8 +582,17 @@ pub async fn add(
             )
             .await?,
         );
-        crate::rules::finish(&mut tx, &mut batch, &ctx, &from, &rule_records).await?;
+        crate::rules::finish(&mut tx, &mut batch, &mut ctx, &from, &rule_records).await?;
     }
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     Ok(crate::rules::Answer {
@@ -596,7 +615,17 @@ pub(crate) async fn add_conn(
     input: NewLinks,
     silent: bool,
 ) -> Result<()> {
-    let added = add_locked(conn, batch, actor, origin, from, input, silent).await?;
+    let added = add_locked(
+        conn,
+        batch,
+        actor,
+        origin,
+        from,
+        input,
+        silent,
+        &mut ctx.journal,
+    )
+    .await?;
     let mut rule_records = Vec::new();
     if let Some((kind, issue_is_source)) = added.builtin
         && !added.added.is_empty()
@@ -625,6 +654,7 @@ pub(crate) async fn add_conn(
 }
 
 /// Adds links from an issue the caller locked and may see, inside its transaction.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn add_locked(
     tx: &mut PgConnection,
     batch: &mut Batch,
@@ -633,6 +663,7 @@ pub(crate) async fn add_locked(
     from: &Issue,
     input: NewLinks,
     silent: bool,
+    journal: &mut crate::automation::Journal,
 ) -> Result<Added> {
     domain::may_link(actor, &crate::issues::facts(from))?;
     let author = crate::issues::author(actor, origin, silent, from.project_id)?;
@@ -726,7 +757,17 @@ pub(crate) async fn add_locked(
         batch.link(link.id, Change::Created);
     }
     if !made.is_empty() {
-        record(&mut *tx, batch, author, from, &link_type, &made, &[]).await?;
+        record(
+            &mut *tx,
+            batch,
+            author,
+            from,
+            &link_type,
+            &made,
+            &[],
+            journal,
+        )
+        .await?;
     }
     Ok(Added {
         added,
@@ -774,6 +815,7 @@ async fn check_hierarchy(
 /// Records links that came or left on both of their issues (HIST-005) and marks the issues
 /// changed. A draft gets no records and the issues it links to are left alone: they get their
 /// record when it is published. The duplicates rule reuses it for the links it rewrites (§3.8).
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn record(
     conn: &mut PgConnection,
     batch: &mut Batch,
@@ -782,6 +824,7 @@ pub(crate) async fn record(
     link_type: &LinkType,
     added: &[Link],
     removed: &[Link],
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     if from.is_draft() {
         issues::touch(conn, from.id, author.user).await?;
@@ -829,6 +872,9 @@ pub(crate) async fn record(
     let found = issues::get_many(&mut *conn, &ids).await?;
     for (id, record) in ids.iter().zip(&records) {
         if let Some(issue) = found.iter().find(|i| i.id == *id) {
+            // The journal eats the same record (§6.1, AUT-033): a link change re-runs the rules
+            // of both issues it touches.
+            journal.feed(issue, std::slice::from_ref(record));
             crate::notifications::record(
                 &mut *conn,
                 issue,
@@ -856,6 +902,7 @@ pub(crate) async fn record_published(
     batch: &mut Batch,
     author: Author,
     issue: IssueId,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     let ends = links::of_issue(&mut *conn, issue).await?;
     let mut ids = Vec::new();
@@ -878,6 +925,12 @@ pub(crate) async fn record_published(
         }
     }
     issue_history::record_many(&mut *conn, &ids, author, &records).await?;
+    let found = issues::get_many(&mut *conn, &ids).await?;
+    for (id, record) in ids.iter().zip(&records) {
+        if let Some(issue) = found.iter().find(|i| i.id == *id) {
+            journal.feed(issue, std::slice::from_ref(record));
+        }
+    }
     let mut touched = ids.clone();
     touched.sort_unstable();
     touched.dedup();
@@ -915,9 +968,19 @@ pub async fn remove(
     let (from, project) = crate::issues::checked(&mut tx, actor, from).await?;
     crate::projects::require_active(&project)?;
     let mut batch = Batch::new();
-    remove_checked(&mut tx, &mut batch, actor, origin, &from, &found, silent).await?;
-    // The behaviors hear a removed link of a built-in type (§3.5); duplicates reopen on it (1.9b).
     let mut ctx = crate::rules::Ctx::new(actor);
+    remove_checked(
+        &mut tx,
+        &mut batch,
+        actor,
+        origin,
+        &from,
+        &found,
+        silent,
+        &mut ctx.journal,
+    )
+    .await?;
+    // The behaviors hear a removed link of a built-in type (§3.5); duplicates reopen on it (1.9b).
     let mut rule_records = Vec::new();
     if let Some(kind) = links::share_type(&mut tx, found.type_id)
         .await?
@@ -939,8 +1002,17 @@ pub async fn remove(
             )
             .await?,
         );
-        crate::rules::finish(&mut tx, &mut batch, &ctx, &from, &rule_records).await?;
+        crate::rules::finish(&mut tx, &mut batch, &mut ctx, &from, &rule_records).await?;
     }
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     Ok(ctx.messages)
@@ -972,7 +1044,17 @@ pub(crate) async fn remove_conn(
     let Some(link) = links::get(&mut *conn, end.link).await? else {
         return Ok(false);
     };
-    remove_checked(conn, batch, actor, origin, from, &link, silent).await?;
+    remove_checked(
+        conn,
+        batch,
+        actor,
+        origin,
+        from,
+        &link,
+        silent,
+        &mut ctx.journal,
+    )
+    .await?;
     let mut rule_records = Vec::new();
     if let Some(kind) = links::share_type(&mut *conn, link.type_id)
         .await?
@@ -1008,6 +1090,7 @@ pub(crate) async fn remove_locked(
     origin: Origin,
     from: &Issue,
     found: &Link,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     let other = if found.source_id == from.id {
         found.target_id
@@ -1015,10 +1098,11 @@ pub(crate) async fn remove_locked(
         found.source_id
     };
     issues::lock_many(&mut *tx, &[other]).await?;
-    remove_checked(tx, batch, actor, origin, from, found, false).await
+    remove_checked(tx, batch, actor, origin, from, found, false, journal).await
 }
 
-async fn remove_checked(
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn remove_checked(
     tx: &mut PgConnection,
     batch: &mut Batch,
     actor: &Access,
@@ -1026,6 +1110,7 @@ async fn remove_checked(
     from: &Issue,
     found: &Link,
     silent: bool,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     let link = found.id;
     let other = if found.source_id == from.id {
@@ -1067,6 +1152,7 @@ async fn remove_checked(
         &link_type,
         &[],
         std::slice::from_ref(found),
+        journal,
     )
     .await?;
     Ok(())

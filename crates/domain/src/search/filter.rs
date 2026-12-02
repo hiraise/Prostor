@@ -97,6 +97,43 @@ pub enum Target {
     Issues(Vec<IssueId>),
 }
 
+/// What the entries of a list on a single-valued property of an entry may be (step 2.4 plan
+/// §10): those that carry no value (`нет`), any value (`есть`) or one of these values. A list
+/// may name several of the three.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EntryOf {
+    pub none: bool,
+    pub any: bool,
+    pub ids: Vec<i64>,
+}
+
+impl EntryOf {
+    /// Whether no entry can meet it.
+    pub fn is_never(&self) -> bool {
+        !self.none && !self.any && self.ids.is_empty()
+    }
+
+    /// Whether every entry meets it, so there is nothing to ask.
+    pub fn is_always(&self) -> bool {
+        self.none && self.any
+    }
+}
+
+/// One condition of `запись (…)` on the entry itself; the entry of one group meets them all.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntryCond {
+    /// The author is one of these people; an empty list, no entry.
+    Author(Vec<UserId>),
+    /// The date is in one of these periods; an empty list, no entry.
+    Date(Vec<Range<Date>>),
+    /// The work type.
+    Type(EntryOf),
+    /// The description holds one of these terms.
+    Text(Vec<TextTerm>),
+    /// What the entry carries in this attribute.
+    Attribute { attribute: i64, values: EntryOf },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Filter {
     True,
@@ -192,6 +229,16 @@ pub enum Filter {
     OnBoards(Vec<BoardId>),
     /// In one of these sprints.
     Sprints(Vec<SprintId>),
+    /// Has a live entry the viewer reads (`запись: есть` / `нет`).
+    HasEntries(bool),
+    /// In a project with tracking on and both fields, the spent exceeds the estimation
+    /// (`перерасход`). False in the projects of `hidden`: those that do not track, or where
+    /// the viewer does not read one of the two fields.
+    Overrun {
+        hidden: Vec<ProjectId>,
+    },
+    /// Has a live entry the viewer reads that meets every condition (`запись (…)`).
+    Entry(Vec<EntryCond>),
 }
 
 impl Filter {

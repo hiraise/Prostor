@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from rule_modules where rule_set_id = $1 and name <> all($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7e2c7699675bd457b890cb00148fcdc8889772652036346966bf05bf39ccd32c"
+}

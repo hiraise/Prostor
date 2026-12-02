@@ -128,8 +128,27 @@ pub async fn remove_from_board(
     }
     let who = author(actor, origin, false, issue.project_id)?;
     let mut batch = Batch::new();
-    finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+    let mut journal = crate::automation::Journal::new();
+    finish_change(
+        &mut tx,
+        &mut batch,
+        &issue,
+        who,
+        &records,
+        &[],
+        &mut journal,
+    )
+    .await?;
     batch.issue_on_board(issue_id, Change::Updated, board_id);
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut Vec::new(),
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     Ok(())

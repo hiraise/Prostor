@@ -231,7 +231,7 @@ async fn aut_023_records_join_the_change() {
     assert_eq!(kinds(&records), ["field", "resolved"]);
     assert_eq!(history(pool, id).await.len(), 1);
     // The caller writes the records after its own, in the rule's name: one moment of history.
-    rules::finish(&mut conn, &mut batch, &ctx, &row, &records)
+    rules::finish(&mut conn, &mut batch, &mut ctx, &row, &records)
         .await
         .unwrap();
     drop(conn);
@@ -524,8 +524,8 @@ async fn aut_063_assignee_not_visible() {
     assert_eq!(
         changed.messages,
         vec![rules::Message {
-            rule: Rule::AssigneeVisibility,
-            code: "assignee_not_visible",
+            by: rules::SaidBy::Rule(Rule::AssigneeVisibility),
+            code: "assignee_not_visible".to_owned(),
             params: BTreeMap::from([("assignee".to_owned(), "bob Person".to_owned())]),
         }]
     );
@@ -601,8 +601,8 @@ async fn aut_063_assignee_not_visible() {
     assert_eq!(
         changed.messages,
         vec![rules::Message {
-            rule: Rule::AssigneeVisibility,
-            code: "assignee_not_visible",
+            by: rules::SaidBy::Rule(Rule::AssigneeVisibility),
+            code: "assignee_not_visible".to_owned(),
             params: BTreeMap::from([("assignee".to_owned(), "amy Person".to_owned())]),
         }]
     );
@@ -657,8 +657,8 @@ async fn aut_079_plus_one_vote() {
     assert_eq!(
         answer.messages,
         vec![rules::Message {
-            rule: Rule::PlusOneVote,
-            code: "vote_added",
+            by: rules::SaidBy::Rule(Rule::PlusOneVote),
+            code: "vote_added".to_owned(),
             params: BTreeMap::new(),
         }]
     );
@@ -782,8 +782,8 @@ async fn aut_090_component_owner_assigns() {
     assert_eq!(
         changed.messages,
         vec![rules::Message {
-            rule: Rule::ComponentOwner,
-            code: "assigned_to_owner",
+            by: rules::SaidBy::Rule(Rule::ComponentOwner),
+            code: "assigned_to_owner".to_owned(),
             params: BTreeMap::from([
                 ("assignee".to_owned(), "bob Person".to_owned()),
                 ("value".to_owned(), "Server".to_owned()),
@@ -819,8 +819,8 @@ async fn aut_090_component_owner_assigns() {
     assert_eq!(
         changed.messages,
         vec![rules::Message {
-            rule: Rule::ComponentOwner,
-            code: "owner_not_assignable",
+            by: rules::SaidBy::Rule(Rule::ComponentOwner),
+            code: "owner_not_assignable".to_owned(),
             params: BTreeMap::from([
                 ("owner".to_owned(), "zed Person".to_owned()),
                 ("value".to_owned(), "Docs".to_owned()),
@@ -1004,8 +1004,8 @@ async fn aut_094_last_subtask_sets_parent() {
     assert_eq!(
         changed.messages,
         vec![rules::Message {
-            rule: Rule::ParentFollowsSubtasks,
-            code: "parent_set",
+            by: rules::SaidBy::Rule(Rule::ParentFollowsSubtasks),
+            code: "parent_set".to_owned(),
             params: BTreeMap::from([
                 (
                     "issue".to_owned(),
@@ -1104,8 +1104,8 @@ async fn aut_094_reopen_reopens_parents() {
     assert_eq!(
         changed.messages,
         vec![rules::Message {
-            rule: Rule::ParentFollowsSubtasks,
-            code: "parent_reopened",
+            by: rules::SaidBy::Rule(Rule::ParentFollowsSubtasks),
+            code: "parent_reopened".to_owned(),
             params: BTreeMap::from([(
                 "issue".to_owned(),
                 format!("WEB-{}", parent.issue.number.unwrap()),
@@ -1847,7 +1847,7 @@ async fn aut_071_chain_collapsed_to_root() {
     assert_eq!(originals(pool, fresh.issue.id).await, vec![root.issue.id]);
     assert_eq!(originals(pool, middle.issue.id).await, vec![root.issue.id]);
     assert_eq!(answer.messages.len(), 1, "{:?}", answer.messages);
-    assert_eq!(answer.messages[0].rule, Rule::Duplicates);
+    assert_eq!(answer.messages[0].by, rules::SaidBy::Rule(Rule::Duplicates));
     assert_eq!(answer.messages[0].code, "link_reattached");
     assert_eq!(answer.messages[0].params["issue"], "WEB-1");
     // The rewrite is a rule's: the record carries the rule origin (§3.12).
@@ -2532,7 +2532,8 @@ async fn aut_085_parent_done_recursively() {
         changed
             .messages
             .iter()
-            .all(|message| message.rule == Rule::Scrum && message.code == "parent_set")
+            .all(|message| message.by == rules::SaidBy::Rule(Rule::Scrum)
+                && message.code == "parent_set")
     );
     assert_eq!(
         changed.messages[0].params.get("value").map(String::as_str),
@@ -2581,8 +2582,8 @@ async fn aut_066_clone_published() {
     assert_eq!(
         done.messages,
         vec![rules::Message {
-            rule: Rule::CloneIssue,
-            code: "clone_created",
+            by: rules::SaidBy::Rule(Rule::CloneIssue),
+            code: "clone_created".to_owned(),
             params: BTreeMap::from([("issue".to_owned(), "WEB-2".to_owned())]),
         }]
     );
@@ -2622,8 +2623,8 @@ async fn aut_066_clone_as_draft() {
     assert_eq!(
         done.messages,
         vec![rules::Message {
-            rule: Rule::CloneIssue,
-            code: "draft_saved",
+            by: rules::SaidBy::Rule(Rule::CloneIssue),
+            code: "draft_saved".to_owned(),
             params: BTreeMap::from([("issue".to_owned(), "WEB-1".to_owned())]),
         }]
     );

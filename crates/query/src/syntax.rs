@@ -72,6 +72,8 @@ pub enum ItemKind {
     Value(Atom),
     /// Inclusive; a missing side is open.
     Range(Option<Atom>, Option<Atom>),
+    /// The conditions on one entry: the `(` after `запись`, without a colon (step 2.4 plan §10).
+    Group(Box<Expr>),
 }
 
 /// A name, value or text term. `text` is unescaped; `span` covers the quotes.
@@ -212,6 +214,9 @@ fn outline_expr(expr: &Expr) -> String {
                         if let Some(to) = to {
                             out.push_str(&show(to, Role::Value));
                         }
+                    }
+                    ItemKind::Group(inner) => {
+                        out.push_str(&format!("({})", outline_expr(inner)));
                     }
                 }
             }

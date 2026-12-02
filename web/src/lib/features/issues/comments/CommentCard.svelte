@@ -11,10 +11,17 @@
   import Lock from '@lucide/svelte/icons/lock';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Zap from '@lucide/svelte/icons/zap';
   import { tick } from 'svelte';
 
   import type { Audience, Comment, HistoryItem, Issue, Upload } from '#lib/api/schema.gen.ts';
   import { uploadFile } from '#lib/api/upload.ts';
+  import {
+    actionsOf,
+    askActions,
+    startAction,
+  } from '#lib/features/automation/actions/actions.svelte.ts';
+  import * as automation from '#lib/features/automation/actions/messages.ts';
   import { PersonName, personName } from '#lib/features/access/index.ts';
   import { MarkdownEditor, MarkdownView, toggleTask } from '#lib/features/content/index.ts';
   import { refusalText } from '#lib/features/fields/index.ts';
@@ -224,6 +231,19 @@
       icon: Link,
       onSelect: () => void copyLink(commentHref(issue, comment.id)),
     });
+    const actions = issue.can.update ? actionsOf(issue) : [];
+    if (actions.length > 0) {
+      entries.push({
+        type: 'group',
+        label: automation.group(),
+        items: actions.map((action) => ({
+          type: 'action' as const,
+          label: action.input !== null ? `${action.title}…` : action.title,
+          icon: Zap,
+          onSelect: () => startAction(issue.id, { kind: 'comment', id: comment.id }, action),
+        })),
+      });
+    }
     if (comment.can.delete) {
       entries.push(
         { type: 'separator' },
@@ -340,7 +360,14 @@
       <span class="menu">
         <Menu label={m.commentActions()} {items} placement={{ side: 'bottom', align: 'end' }}>
           {#snippet trigger(props)}
-            <IconButton icon={Ellipsis} size="sm" label={m.commentActions()} {...props} />
+            <IconButton
+              icon={Ellipsis}
+              size="sm"
+              label={m.commentActions()}
+              onfocus={() => askActions(issue)}
+              onpointerdown={() => askActions(issue)}
+              {...props}
+            />
           {/snippet}
         </Menu>
       </span>

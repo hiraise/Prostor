@@ -57,6 +57,7 @@ pub async fn apply(
         create_missing: request.create_missing,
         time_zone: request.time_zone,
         run_as: request.run_as,
+        action_input: request.action_input,
     };
     let answer =
         commands::apply(&state.db, &viewer.access, origin(&viewer.principal), &input).await?;
@@ -133,6 +134,7 @@ pub async fn assist(
         project: request.project,
         hide_resolved: request.hide_resolved,
         comment: request.comment,
+        action_input: request.action_input,
         time_zone: request.time_zone,
     };
     let found = assist_service::commands(&state.db, &viewer.access, &input).await?;
@@ -199,6 +201,7 @@ pub async fn apply_bulk(
             silent: request.silent,
             create_missing: request.create_missing,
             run_as: request.run_as,
+            action_input: request.action_input,
         },
     )
     .await?;
@@ -275,7 +278,9 @@ fn kind_of(operation: &Operation) -> &'static str {
         Operation::Board { .. } => "board",
         Operation::Star { .. } => "star",
         Operation::Vote { .. } => "vote",
+        Operation::Action { .. } => "action",
         Operation::Comment => "comment",
+        Operation::Log(_) => "log",
         Operation::Delete => "delete",
         Operation::Clone => "clone",
     }
@@ -330,6 +335,7 @@ fn group_of(group: completion::Group) -> SuggestionGroup {
     use completion::Group as G;
     match group {
         G::Command => SuggestionGroup::Command,
+        G::Action => SuggestionGroup::Action,
         G::Attribute => SuggestionGroup::Attribute,
         G::Value => SuggestionGroup::Value,
         G::Link => SuggestionGroup::Link,

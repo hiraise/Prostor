@@ -12,6 +12,7 @@ use prostor_domain::projects::Template;
 use prostor_domain::settings::Language;
 use prostor_domain::{IssueId, ProjectId, UserId};
 use prostor_query::command::CommandCode;
+use prostor_service::automation;
 use prostor_service::boards::sprints::{self as sprints_service, NewSprint};
 use prostor_service::boards::{self as boards_service, NewBoard, Sharing};
 use prostor_service::commands::bulk;
@@ -455,11 +456,11 @@ async fn cmd_004_field_kinds() {
     );
     assert!(names_of(pool, &bob, target, "Assignee").await.is_empty());
 
-    // A computed field is refused.
+    // A computed field is refused by its own code.
     let answer = commands::apply(pool, &bob, WEB, &input("spent time 10", &[target]))
         .await
         .unwrap();
-    assert_eq!(codes(&answer), [CommandCode::CmdWrongKind]);
+    assert_eq!(codes(&answer), [CommandCode::CmdComputedField]);
 }
 
 /// cmd_006: a plain set replaces a multi-value field's whole list (owner, 2026-11-13); `add`
@@ -1471,6 +1472,7 @@ async fn cmd_026_bulk_job_applies_and_reports() {
             silent: false,
             create_missing: false,
             run_as: None,
+            action_input: None,
         },
     )
     .await
@@ -1976,4 +1978,77 @@ async fn cmd_028_preview_marks_the_removals() {
     .unwrap();
     assert_eq!(answer.marks[0].mode, Some("add"));
     assert!(answer.marks[0].removals.is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// CMD-005: transition names as values of a governed field (2.3c-2).
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cmd_005_transition_names_set_the_state_through_the_machine() {
+    let db = TestDb::new().await;
+    let pool = db.pool();
+    let actor = admin(pool).await;
+    let project = project(pool, &actor, "Transitions", "TRS").await;
+
+    // A machine over State with a named transition whose target differs from its name.
+    let machine = "import { stateMachine } from 'prostor';
+export default stateMachine({
+  title: 'Closing',
+  field: 'State',
+  states: [
+    { name: 'New', initial: true },
+    { name: 'Fixed', terminal: true },
+  ],
+  transitions: [{ name: 'close', from: 'New', to: 'Fixed' }],
+});
+";
+    let set = automation::create(pool, actor.user(), &actor, "closing", "Closing")
+        .await
+        .unwrap();
+    automation::put_module(
+        pool,
+        actor.user(),
+        &actor,
+        set.row.id,
+        "machine",
+        prostor_domain::automation::ModuleKind::StateMachine,
+        machine,
+    )
+    .await
+    .unwrap();
+    automation::attach(pool, actor.user(), &actor, set.row.id, project)
+        .await
+        .unwrap();
+
+    let target = issue(pool, &actor, project).await;
+    assert_eq!(
+        names_of(pool, &actor, target, "State").await,
+        ["New".to_owned()]
+    );
+
+    // The transition name resolves through the machine to the state it enters.
+    let answer = commands::apply(pool, &actor, WEB, &input("State close", &[target]))
+        .await
+        .unwrap();
+    assert!(answer.issues[0].ok, "{:?}", answer.issues[0].problem);
+    assert_eq!(
+        names_of(pool, &actor, target, "State").await,
+        ["Fixed".to_owned()]
+    );
+
+    // The plain value still refuses: `Fixed` from `Fixed` is no declared transition, and the
+    // word of an unreachable transition is refused with the machine's reason.
+    let other = issue(pool, &actor, project).await;
+    let answer = commands::apply(pool, &actor, WEB, &input("State close", &[target, other]))
+        .await
+        .unwrap();
+    assert!(
+        !answer.issues[0].ok,
+        "the closed issue has no `close` transition"
+    );
+    assert!(answer.issues[1].ok, "{:?}", answer.issues[1].problem);
+    assert_eq!(
+        names_of(pool, &actor, other, "State").await,
+        ["Fixed".to_owned()]
+    );
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from time_entry_values where (entry_id, attribute_id) in (\n           select entry_id, attribute_id from time_entry_values\n           where attribute_id = $1 limit $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9b22193dff13d5c777decaaff7b70bd7e5fc53ebbb90fb573e1b2f7e9c8efaa"
+}

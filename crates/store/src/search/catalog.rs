@@ -9,7 +9,8 @@ use prostor_domain::links::Side;
 use prostor_domain::search::Filter;
 use prostor_domain::search::catalog::{
     Attached, BoardEntry, FieldEntry, GroupEntry, IssueEntry, LinkSideEntry, ProjectEntry,
-    SprintEntry, TagEntry, UserEntry, ValueEntry,
+    SprintEntry, TagEntry, TimeAttributeEntry, TimeValueEntry, TrackingEntry, UserEntry,
+    ValueEntry,
 };
 use prostor_domain::{BoardId, GroupId, IssueId, ProjectId, SetId, UserId};
 use sqlx::{PgConnection, Postgres, QueryBuilder, Row};
@@ -390,4 +391,109 @@ pub async fn common_words(
     )
     .fetch_all(conn)
     .await
+}
+
+/// The tracking of the projects in scope with the switch on (step 2.4 plan §10): the two fields
+/// `перерасход` compares.
+pub async fn tracking(
+    conn: &mut PgConnection,
+    projects: &[ProjectId],
+) -> Result<Vec<TrackingEntry>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"select project_id as "project!", estimation_field_id as estimation,
+                  spent_field_id as spent
+           from project_time_tracking
+           where project_id = any($1) and enabled
+           order by project_id"#,
+        projects
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| TrackingEntry {
+            project: r.project,
+            estimation: r.estimation,
+            spent: r.spent,
+        })
+        .collect())
+}
+
+/// The entry attributes attached to the projects in scope (step 2.4 plan §10): those whose
+/// folded name is in `names`, every one when `all`, and always the built-in work type.
+pub async fn time_attributes(
+    conn: &mut PgConnection,
+    projects: &[ProjectId],
+    names: &[String],
+    all: bool,
+) -> Result<Vec<TimeAttributeEntry>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"select a.id as "id!", a.name as "name!", a.builtin,
+                  coalesce(array_agg(pa.project_id order by pa.project_id), '{}') as "projects!"
+           from time_attributes a join project_time_attributes pa on pa.attribute_id = a.id
+           where pa.project_id = any($1)
+             and ($3 or replace(lower(btrim(a.name)), 'ё', 'е') = any($2)
+                  or a.builtin = 'work_type')
+           group by a.id, a.name, a.builtin
+           order by a.id"#,
+        projects,
+        names,
+        all
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| TimeAttributeEntry {
+            id: r.id,
+            name: r.name,
+            builtin: r.builtin,
+            projects: r.projects,
+        })
+        .collect())
+}
+
+/// The values of these entry attributes that a project in scope offers — its own, or a global
+/// value it switched on (TIME-018) — with those projects; archived ones too, as entries still
+/// carry them. Only the values whose folded name is in `words`, unless `all`.
+pub async fn time_values(
+    conn: &mut PgConnection,
+    projects: &[ProjectId],
+    attributes: &[i64],
+    words: &[String],
+    all: bool,
+) -> Result<Vec<TimeValueEntry>, sqlx::Error> {
+    if attributes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query!(
+        r#"select v.id as "id!", v.attribute_id as "attribute!", v.name as "name!",
+                  v.archived_at is not null as "archived!",
+                  array_remove(array_agg(distinct coalesce(v.project_id, p.project_id)), null)
+                      as "projects!"
+           from time_attribute_values v
+           left join project_time_values p on p.value_id = v.id and p.project_id = any($1)
+           where v.attribute_id = any($2)
+             and ($5 or replace(lower(btrim(v.name)), 'ё', 'е') = any($3))
+             and (v.project_id = any($4) or p.project_id is not null)
+           group by v.id, v.attribute_id, v.name, v.archived_at
+           order by v.id"#,
+        projects,
+        attributes,
+        words,
+        projects,
+        all
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| TimeValueEntry {
+            id: r.id,
+            attribute: r.attribute,
+            name: r.name,
+            archived: r.archived,
+            projects: r.projects,
+        })
+        .collect())
 }

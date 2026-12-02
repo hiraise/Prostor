@@ -37,7 +37,7 @@ use crate::{Error, Result};
 /// Most files on one page of an issue's list.
 pub const PAGE_MAX: i64 = 100;
 /// Larger pictures get no size or thumbnail: decoding them would cost too much.
-const INSPECT_MAX_BYTES: i64 = 64 * 1024 * 1024;
+pub(crate) const INSPECT_MAX_BYTES: i64 = 64 * 1024 * 1024;
 
 /// What the viewer may do with a file; the UI hides the rest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -339,7 +339,26 @@ pub async fn attach(
     let mut batch = Batch::new();
     let added = attach_locked(&mut tx, &mut batch, actor, &issue, None, upload_ids).await?;
     let records: Vec<Record> = added_record(&added).into_iter().collect();
-    issues::finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+    let mut journal = crate::automation::Journal::new();
+    issues::finish_change(
+        &mut tx,
+        &mut batch,
+        &issue,
+        who,
+        &records,
+        &[],
+        &mut journal,
+    )
+    .await?;
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut Vec::new(),
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     let ids: Vec<AttachmentId> = added.iter().map(|(id, _)| *id).collect();
@@ -452,7 +471,26 @@ pub async fn delete(pool: &PgPool, actor: &Access, origin: Origin, id: Attachmen
             .collect();
         let mut batch = Batch::new();
         batch.attachment(id, Change::Updated);
-        issues::finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+        let mut journal = crate::automation::Journal::new();
+        issues::finish_change(
+            &mut tx,
+            &mut batch,
+            &issue,
+            who,
+            &records,
+            &[],
+            &mut journal,
+        )
+        .await?;
+        crate::automation::run(
+            pool,
+            &mut tx,
+            &mut batch,
+            &mut journal,
+            actor,
+            &mut Vec::new(),
+        )
+        .await?;
         batch.publish(&mut tx).await?;
     }
     tx.commit().await?;

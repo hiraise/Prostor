@@ -227,6 +227,7 @@ async fn move_link(
         &link_type,
         &made,
         &[old],
+        &mut ctx.journal,
     )
     .await?;
     Ok(made)

@@ -7,7 +7,9 @@
 use std::collections::BTreeMap;
 
 use prostor_domain::live::{Change, EntityKind, Guard, LINK_VERSION, NewEvent, Patch};
-use prostor_domain::{AttachmentId, BoardId, CommentId, IssueId, LinkId, ProjectId, SprintId};
+use prostor_domain::{
+    AttachmentId, BoardId, CommentId, IssueId, LinkId, ProjectId, SprintId, TimeEntryId,
+};
 use prostor_store::boards as store_boards;
 use prostor_store::live::{self as store, LinkFacts};
 use sqlx::PgConnection;
@@ -37,6 +39,7 @@ struct CardOrder {
 pub struct Batch {
     issues: BTreeMap<IssueId, IssueEntry>,
     comments: BTreeMap<CommentId, Change>,
+    time_entries: BTreeMap<TimeEntryId, Change>,
     attachments: BTreeMap<AttachmentId, Change>,
     links: BTreeMap<LinkId, Change>,
     removed_links: Vec<LinkFacts>,
@@ -71,6 +74,7 @@ impl Batch {
     pub fn is_empty(&self) -> bool {
         self.issues.is_empty()
             && self.comments.is_empty()
+            && self.time_entries.is_empty()
             && self.attachments.is_empty()
             && self.links.is_empty()
             && self.removed_links.is_empty()
@@ -175,6 +179,11 @@ impl Batch {
         record(&mut self.comments, id, change);
     }
 
+    /// A time entry was logged (`Created`), changed, deleted or restored (TIME-064).
+    pub fn time_entry(&mut self, id: TimeEntryId, change: Change) {
+        record(&mut self.time_entries, id, change);
+    }
+
     /// A file was added, changed, deleted or restored (the last two are `Updated`).
     pub fn attachment(&mut self, id: AttachmentId, change: Change) {
         record(&mut self.attachments, id, change);
@@ -196,6 +205,7 @@ impl Batch {
         let mut events = Vec::new();
         self.issue_events(conn, &mut events).await?;
         self.comment_events(conn, &mut events).await?;
+        self.time_entry_events(conn, &mut events).await?;
         self.attachment_events(conn, &mut events).await?;
         let made = self.link_ids();
         if !made.is_empty() {
@@ -274,6 +284,38 @@ impl Batch {
                 boards: Vec::new(),
                 patch: None,
                 guard: Guard::comment(&comment.issue.rule(), &comment.rule()),
+            });
+        }
+        Ok(())
+    }
+
+    async fn time_entry_events(
+        &self,
+        conn: &mut PgConnection,
+        events: &mut Vec<NewEvent>,
+    ) -> Result<()> {
+        if self.time_entries.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<TimeEntryId> = self.time_entries.keys().copied().collect();
+        let mut facts = store::time_entry_facts(&mut *conn, &ids).await?;
+        facts.sort_by_key(|f| f.id);
+        for entry in facts.iter().filter(|f| !f.issue.draft) {
+            let Some(change) = self.time_entries.get(&entry.id) else {
+                continue;
+            };
+            // The issue's guard: an entry is read with the issue it lies on. Only its topic
+            // hears of it — a list shows no entry.
+            events.push(NewEvent {
+                kind: EntityKind::TimeEntry,
+                entity: entry.id,
+                version: entry.version,
+                change: *change,
+                issues: vec![entry.issue.id],
+                projects: Vec::new(),
+                boards: Vec::new(),
+                patch: None,
+                guard: Guard::issue(&entry.issue.rule()),
             });
         }
         Ok(())

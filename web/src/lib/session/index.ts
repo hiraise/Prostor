@@ -21,6 +21,7 @@ export {
   can,
   canAdminister,
   canAnywhere,
+  canSeeAutomation,
   canSeeCapabilities,
   canSeeDirectory,
   canSeeFields,

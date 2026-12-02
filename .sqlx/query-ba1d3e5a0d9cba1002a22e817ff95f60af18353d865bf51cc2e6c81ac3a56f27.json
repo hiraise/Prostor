@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select distinct p.rule_set_id from rule_set_projects p\n           join projects pr on pr.id = p.project_id\n           where p.project_id = any($1) and pr.archived_at is null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rule_set_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_set_projects",
+            "name": "rule_set_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ba1d3e5a0d9cba1002a22e817ff95f60af18353d865bf51cc2e6c81ac3a56f27"
+}

@@ -1294,6 +1294,31 @@ export interface paths {
         patch: operations["update_issue"];
         trace?: never;
     };
+    "/issues/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The action rules the caller may run over an issue, its comments and attachments (AUT-007,
+         *     AUT-008): the items of the entity's «Ещё» menu.
+         */
+        get: operations["issue_actions"];
+        put?: never;
+        /**
+         * Runs one action over the issue, one of its comments or one of its attachments (AUT-007–
+         *     AUT-009): the entity menus' call. What the rules said rides the answer as every mutating
+         *     answer does (D-048).
+         */
+        post: operations["run_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/issues/{id}/activity": {
         parameters: {
             query?: never;
@@ -1675,6 +1700,46 @@ export interface paths {
         post?: never;
         /** Takes one of the caller's tags off the issue (ISS-035). */
         delete: operations["untag_issue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/issues/{id}/time-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of an issue's entries, newest first (TIME-030); deleted ones are placeholders. */
+        get: operations["list_time_entries"];
+        put?: never;
+        /**
+         * Logs one or more records on an issue (TIME-027, TIME-029): all of them or none. Needs
+         *     `time.create` in the project — not `issue.update` — and for another author
+         *     `time.create.other`; the issue must be visible.
+         */
+        post: operations["log_time_entries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/issues/{id}/time-entry-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's draft of the log-time form on an issue; `null` when there is none. */
+        get: operations["get_time_entry_draft"];
+        put?: never;
+        /** Saves the caller's draft of the log-time form, replacing the one there was. */
+        post: operations["save_time_entry_draft"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2293,6 +2358,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{id}/rule-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The attached sets of the project «Правила» tab (AUT-025), with the per-module state. */
+        get: operations["list_project_rule_sets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{id}/rules": {
         parameters: {
             query?: never;
@@ -2364,6 +2446,141 @@ export interface paths {
         };
         /** Accounts added to the team directly, by name (PRJ-046). Needs `project.full`. */
         get: operations["list_team_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/time-attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Offers lists to the project and stops offering others (TIME-023, TIME-024). Needs
+         *     `project.update`.
+         */
+        put: operations["set_project_time_attributes"];
+        /**
+         * Creates a list from the project (TIME-022): global from birth and offered to the project at
+         *     once. A project administrator does this with `project.update`.
+         */
+        post: operations["create_project_time_attribute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/time-attributes/{attribute_id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switches global values of a list the project offers on and off (TIME-018). Needs
+         *     `project.update`.
+         */
+        put: operations["set_project_time_values"];
+        /** Adds a value of the project's own to a list it offers (TIME-018). Needs `project.update`. */
+        post: operations["add_project_time_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/time-tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tracking settings of a project (TIME-009): the switch, the two fields, the job while it
+         *     converts the project, the lists the project offers with the values a new entry may carry,
+         *     and what the caller may do. Anyone who sees the project reads (TIME-045).
+         */
+        get: operations["project_time_tracking"];
+        /**
+         * Changes the settings (TIME-009…TIME-013): the switch and the two fields. Needs
+         *     `project.update`, an active project and its version; a change answers the new view. Turning
+         *     the switch on, or choosing another spent field, queues the conversion of the project.
+         */
+        put: operations["update_project_time_tracking"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/time-tracking/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a spent field holds in the project before it becomes computed (TIME-011): the answer
+         *     the tab shows before it turns the switch on. Anyone who sees the project reads.
+         */
+        get: operations["project_time_tracking_impact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/time-values/{value_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a value of the project's own (TIME-025): the job `time.purge` takes it off the
+         *     entries. Needs `project.update`.
+         */
+        delete: operations["delete_project_time_value"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes a value of the project's own — its name or its color (TIME-018). Needs
+         *     `project.update`.
+         */
+        patch: operations["update_project_time_value"];
+        trace?: never;
+    };
+    "/projects/{id}/time-values/{value_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What deleting a value of the project's own takes off the entries (TIME-025). Anyone who sees
+         *     the project reads.
+         */
+        get: operations["project_time_value_impact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2520,6 +2737,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rule-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The set list of the admin area (AUT-024): every set the caller may read. */
+        get: operations["list_rule_sets"];
+        put?: never;
+        /**
+         * Creates a set (AUT-001): a machine name and a title. A set is attached nowhere at first, so
+         *     this takes the low-level admin right (ACC-043).
+         */
+        post: operations["create_rule_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The import of one set (AUT-030): one zip = one set, replacing the set of the same machine
+         *     name. Caps: the archive size, the entry count and one module's size.
+         */
+        post: operations["import_rule_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restores built-in sets to their shipped definitions (AUT-029): custom changes are lost.
+         *     An empty list restores every modified built-in.
+         */
+        post: operations["restore_rule_sets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One set with its modules (§5.1). */
+        get: operations["get_rule_set"];
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a set with everything of it (AUT-028): the edit right in every active attached
+         *     project. Deleted rules are gone from all projects at once.
+         */
+        delete: operations["delete_rule_set"];
+        options?: never;
+        head?: never;
+        /** Changes a set's title or its auto-attach flag (AUT-021); edits take effect at once (AUT-028). */
+        patch: operations["update_rule_set"];
+        trace?: never;
+    };
+    "/rule-sets/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The export of one set (AUT-030): a zip of a manifest and one file per module. Secrets stay. */
+        get: operations["export_rule_set"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/{id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rule log of a set, newest first (AUT-115). */
+        get: operations["get_rule_log"];
+        put?: never;
+        post?: never;
+        /** Clears a set's rule log (AUT-115). */
+        delete: operations["clear_rule_log"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/{id}/modules/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Writes one module (AUT-028): a rule or a helper, by name. Saving is compilation-checked from
+         *     2.3a-2 on (AUT-014); the change reaches every attached project at once.
+         */
+        put: operations["put_rule_module"];
+        post?: never;
+        /** Deletes one module from every attached project with it (AUT-028). */
+        delete: operations["delete_rule_module"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/{id}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attaches a set to a project (AUT-020): all its rules come enabled; per-rule toggles are local. */
+        post: operations["attach_rule_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/{id}/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Detaches a set from a project (AUT-020): the project's per-rule state goes with it. */
+        delete: operations["detach_rule_set"];
+        options?: never;
+        head?: never;
+        /** One module's toggle or the on-change order in one project (AUT-020, AUT-026). */
+        patch: operations["patch_rule_set_project"];
+        trace?: never;
+    };
+    "/rule-sets/{id}/projects/{project_id}/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Auto-fix in one project (AUT-019): creates the missing fields, values and link types the
+         *     set's rules lack there; what stays manual answers in the remaining needs.
+         */
+        post: operations["fix_rule_set_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-sets/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A scope's settings (AUT-054): values and which keys hold a secret — never the secret. */
+        get: operations["get_rule_settings"];
+        /** Writes a scope's settings (AUT-054); a secret is sealed and never read back. */
+        put: operations["put_rule_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-searches": {
         parameters: {
             query?: never;
@@ -2664,6 +3093,311 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of attributes by name. */
+        get: operations["list_time_attributes"];
+        put?: never;
+        /** Creates a list with its first values (TIME-019). */
+        post: operations["create_time_attribute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One list with its values and projects. */
+        get: operations["get_time_attribute"];
+        put?: never;
+        post?: never;
+        /** Deletes a list everywhere (TIME-021): a job takes its values off the entries in batches. */
+        delete: operations["delete_time_attribute"];
+        options?: never;
+        head?: never;
+        /** Renames a list (TIME-020). The built-in one may be renamed too. */
+        patch: operations["update_time_attribute"];
+        trace?: never;
+    };
+    "/time-attributes/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts a list into the archive: offered nowhere from now on, entries keep their values. */
+        post: operations["archive_time_attribute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting the list takes off the entries (TIME-021). */
+        get: operations["get_time_attribute_impact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The projects that offer a list. */
+        get: operations["list_time_attribute_projects"];
+        /** Offers a list to these projects and to no others (TIME-019, TIME-024). */
+        put: operations["set_time_attribute_projects"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a list out of the archive. */
+        post: operations["restore_time_attribute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds a value to a list (TIME-020); every project that has the list offers it at once. */
+        post: operations["add_time_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/values/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moves a value right after another one, or first (TIME-020). */
+        post: operations["move_time_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/values/{value_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a value everywhere (TIME-025): a job takes it off the entries in batches. */
+        delete: operations["delete_time_value"];
+        options?: never;
+        head?: never;
+        /** Changes the name or the color of a value (TIME-020). */
+        patch: operations["update_time_value"];
+        trace?: never;
+    };
+    "/time-attributes/{id}/values/{value_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts a value into the archive: offered nowhere from now on, entries keep it. */
+        post: operations["archive_time_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/values/{value_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting the value takes off the entries (TIME-025). */
+        get: operations["get_time_value_impact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-attributes/{id}/values/{value_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a value out of the archive. */
+        post: operations["restore_time_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The live entries across issues (TIME-038): on the issues the query matches, as the caller
+         *     sees them, newest first by their day. Reading an entry needs `time.read` in its project;
+         *     without it the caller sees only their own entries. Nothing shows the listing in 2.4:
+         *     timesheets and exports read it.
+         */
+        get: operations["list_time_entries_across"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-entries/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Several entries by id (the cards of the stream); the unreadable and the unknown are left out. */
+        post: operations["batch_time_entries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One entry; a placeholder when deleted (TIME-033). */
+        get: operations["get_time_entry"];
+        put?: never;
+        post?: never;
+        /** Deletes an entry to a placeholder (TIME-033): its minutes leave the sums. */
+        delete: operations["delete_time_entry"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes an entry (TIME-029, TIME-032): own entries with `time.update.own`, others' with
+         *     `time.update.any`.
+         */
+        patch: operations["update_time_entry"];
+        trace?: never;
+    };
+    "/time-entries/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restores a deleted entry (TIME-033): whoever could delete it. */
+        post: operations["restore_time_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-entry-drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces the records of the caller's draft. */
+        put: operations["replace_time_entry_draft"];
+        post?: never;
+        /** Deletes the caller's draft. */
+        delete: operations["delete_time_entry_draft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3347,13 +4081,64 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description One item of an issue's activity stream. */
+        /** @description What the run answered: an action whose guard answered false did not apply. */
+        ActionAnswer: {
+            applied: boolean;
+            /** @description What the project's rules said; the web turns each into a toast. */
+            messages: components["schemas"]["Message"][];
+        };
+        /** @description The one value an action asks for (AUT-009): its kind, and what the rule calls it. */
+        ActionInput: {
+            /**
+             * @description One of `date`, `date-time`, `integer`, `float`, `period`, `string`, `build`,
+             *     `enum-value`, `issue`, `tag`, `field-value`, `project`, `version`, `state`, `user`,
+             *     `group`.
+             */
+            kind: string;
+            /** @description The dialog's label. */
+            label: string | null;
+        };
+        /**
+         * @description One action rule the caller may run over an issue and over its comments and attachments
+         *     (AUT-007, AUT-008): an item of the entity's «Ещё» menu.
+         */
+        ActionItem: {
+            input: components["schemas"]["ActionInput"] | null;
+            /** @description The rule's title: the menu item's text. */
+            title: string;
+            /** @description The rule's command word, unique across the instance (CMD-022). */
+            word: string;
+        };
+        ActionList: {
+            items: components["schemas"]["ActionItem"][];
+        };
+        /** @description Runs one action of the issue's project by its word (AUT-007–AUT-009). */
+        ActionRun: {
+            /** @description The value the action asks for. */
+            input?: unknown;
+            target: components["schemas"]["ActionTarget"] | null;
+            word: string;
+        };
+        ActionTarget: {
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["ActionTargetKind"];
+        };
+        /**
+         * @description The entity an action runs over: the issue of the path, or its comment or attachment.
+         * @enum {string}
+         */
+        ActionTargetKind: "issue" | "comment" | "attachment";
+        /** @description One item of an issue's activity stream: a change record, a comment or a time entry. */
         ActivityItem: (components["schemas"]["HistoryItem"] & {
             /** @enum {string} */
             type: "change";
         }) | (components["schemas"]["CommentItem"] & {
             /** @enum {string} */
             type: "comment";
+        }) | (components["schemas"]["TimeEntryItem"] & {
+            /** @enum {string} */
+            type: "time";
         });
         /** @enum {string} */
         ActivityOrder: "oldest_first" | "newest_first";
@@ -3516,6 +4301,11 @@ export interface components {
          *     through the bulk job.
          */
         ApplyRequest: {
+            /**
+             * @description The value the line's action word asked for (AUT-009), as the dialog collected it;
+             *     the plan says `cmd_value_expected` when an action wants it and it is absent.
+             */
+            action_input: unknown;
             /** @description Markdown the `comment` command attaches (the dialog's comment field). */
             comment: string | null;
             comment_visibility: components["schemas"]["AudienceInput"] | null;
@@ -3557,6 +4347,8 @@ export interface components {
          *     line would apply to — named issues, or the bulk flow's query.
          */
         AssistRequest: {
+            /** @description The value the line's action word asked for (AUT-009), when the dialog has it already. */
+            action_input: unknown;
             /**
              * Format: int32
              * @description The caret, in UTF-16 code units, as JavaScript counts it.
@@ -3589,6 +4381,10 @@ export interface components {
             name: string;
             /** @enum {string} */
             source: "new";
+        };
+        AttachInput: {
+            /** Format: int64 */
+            project: number;
         };
         /** @description A file of an issue (CNT-017) or of a comment on it (CNT-018). */
         Attachment: {
@@ -4130,6 +4926,8 @@ export interface components {
         };
         /** @description A bulk apply over a query (plan §4.7): enqueues the job that walks the query's issues. */
         BulkRequest: {
+            /** @description The value the line's action word asked for (AUT-009), as the dialog collected it. */
+            action_input: unknown;
             comment: string | null;
             comment_visibility: components["schemas"]["AudienceInput"] | null;
             create_missing?: boolean;
@@ -4393,7 +5191,8 @@ export interface components {
             /**
              * @description `cmd_unknown_word`, `cmd_value_expected`, `cmd_unknown_value`, `cmd_ambiguous`,
              *     `cmd_not_empty`, `cmd_wrong_kind`, `cmd_text_field`, `cmd_own_issue_vote`,
-             *     `cmd_no_permission`, `cmd_target_not_found`, `cmd_board_no_sprints`.
+             *     `cmd_no_permission`, `cmd_target_not_found`, `cmd_board_no_sprints`,
+             *     `cmd_time_duration`, `cmd_computed_field`.
              */
             code: string;
             end: number;
@@ -4623,7 +5422,7 @@ export interface components {
          * @description Why a request failed. Each code has one HTTP status.
          * @enum {string}
          */
-        ErrorCode: "invalid_request" | "invalid_query" | "unauthenticated" | "invalid_credentials" | "forbidden" | "password_change_required" | "not_found" | "method_not_allowed" | "conflict" | "last_administrator" | "link_type_locked" | "parent_taken" | "link_cycle" | "hierarchy_conflict" | "gravatar_not_found" | "gravatar_unavailable" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "internal" | "unavailable";
+        ErrorCode: "invalid_request" | "invalid_query" | "unauthenticated" | "invalid_credentials" | "forbidden" | "password_change_required" | "not_found" | "method_not_allowed" | "conflict" | "last_administrator" | "link_type_locked" | "parent_taken" | "time_tracking_off" | "link_cycle" | "hierarchy_conflict" | "gravatar_not_found" | "gravatar_unavailable" | "payload_too_large" | "aut_package_too_large" | "unsupported_media_type" | "rate_limited" | "internal" | "unavailable";
         /**
          * @description The file format of an export (QRY-084).
          * @enum {string}
@@ -4746,6 +5545,11 @@ export interface components {
         FieldOptions: {
             /** @description The caller may add a value to the field's set from the picker. */
             can_add_value: boolean;
+            /**
+             * @description A state machine governs the field (AUT-010): the control lists `transitions`, and the
+             *     write path refuses every other value.
+             */
+            governed: boolean;
             /** @description Groups of a group field. */
             groups: components["schemas"]["GroupRef"][];
             /** @description More options match than were answered. */
@@ -4755,6 +5559,11 @@ export interface components {
              * @description The field's set, where a value added from the picker goes (`POST /value-sets/{id}/values`).
              */
             set: number | null;
+            /**
+             * @description What a governed field's control lists: the transitions from the state the issue holds,
+             *     or its states when the issue holds none of them. Empty for any other field.
+             */
+            transitions: components["schemas"]["FieldTransition"][];
             /** @description People of a user field's set by name, the caller first when they qualify. */
             users: components["schemas"]["UserRef"][];
             /** @description Values of the field's set in its order, without archived ones. */
@@ -4793,6 +5602,16 @@ export interface components {
             multi: boolean;
             name: string;
         };
+        /**
+         * @description One line of a governed field's list (AUT-010): a transition and the value it lands on, or
+         *     a state offered directly.
+         */
+        FieldTransition: {
+            /** @description The transition's name; `null` for a state offered directly. */
+            name: string | null;
+            /** @description The value the choice saves: the transition's target state. */
+            value: components["schemas"]["OptionValue"];
+        };
         /** @description A new value of one field (ISS-019). */
         FieldValueChange: {
             silent?: boolean;
@@ -4830,6 +5649,17 @@ export interface components {
             url: string;
             /** Format: int32 */
             width: number | null;
+        };
+        /**
+         * @description The request of the auto-fix dialog (AUT-019): the fixable keys to create (`field:stage`,
+         *     `value:stage:done`, `link:depends`); absent fixes everything fixable in the project.
+         */
+        FixInput: {
+            fix?: string[] | null;
+        };
+        /** @description The auto-fix answer: what still stands per module after the fix (AUT-019). */
+        FixView: {
+            needs: components["schemas"]["RuleSetNeed"][];
         };
         /** @description A group of the list or the group page (ACC-022). */
         Group: {
@@ -5104,6 +5934,7 @@ export interface components {
              * @description Send it with edits of the summary or description (ISS-051).
              */
             text_version: number;
+            time: components["schemas"]["IssueTime"] | null;
             /** Format: date-time */
             updated_at: string;
             updater: components["schemas"]["UserRef"] | null;
@@ -5290,6 +6121,15 @@ export interface components {
             code: string;
             detail: string;
         };
+        /** @description The issue an entry belongs to. */
+        IssueRef: {
+            /** Format: int64 */
+            id: number;
+            project: components["schemas"]["ProjectRef"];
+            /** @description `KEY-12`. */
+            readable_id: string;
+            summary: string;
+        };
         /** @description One issue's result (plan §4.3): applied whole, or not at all. */
         IssueResult: {
             /** Format: int64 */
@@ -5320,6 +6160,14 @@ export interface components {
             single_id: number | null;
             /** @description The order used, ending with the tie-breaker. */
             sort: components["schemas"]["SortUsed"][];
+        };
+        /** @description The time of one issue in full: filled in answers about one issue, `null` in lists. */
+        IssueTime: {
+            can: components["schemas"]["TimeAbilities"];
+            /** @description Any entry, a deleted one included. */
+            has_entries: boolean;
+            subtasks: components["schemas"]["Totals"] | null;
+            tracking: components["schemas"]["TimeTracking"];
         };
         /** @description Who watches an issue (NTF-015), behind `issue.watchers.read`. */
         IssueWatchers: {
@@ -5792,6 +6640,19 @@ export interface components {
             /** @description The rule's key, the one `GET /projects/{id}/rules` names. */
             rule: string;
         };
+        /**
+         * @description What a module is: one rule of this kind, or a helper (AUT-013).
+         * @enum {string}
+         */
+        ModuleKind: "on-change" | "on-schedule" | "action" | "state-machine" | "helper";
+        /**
+         * @description Writes one module: exactly one rule of this kind, or a helper. Saving is compilation-checked
+         *     (AUT-014); a module of a built-in set keeps its shipped text under a local override (AUT-029).
+         */
+        ModulePut: {
+            kind: components["schemas"]["ModuleKind"];
+            text: string;
+        };
         /** @description Where to move something in an order: right after another item, or first. */
         MoveAfter: {
             /**
@@ -6057,6 +6918,22 @@ export interface components {
             name: string;
             template: components["schemas"]["TemplateKey"];
         };
+        /** @description A list created from a project (TIME-022): global from birth, offered to the project at once. */
+        NewProjectTimeAttribute: {
+            /** @description 1–100 characters, one line, without `< > / :`; unique in the instance ignoring case. */
+            name: string;
+            values?: components["schemas"]["NewTimeValue"][];
+        };
+        /** @description A value of the project's own, added to a list it offers (TIME-018). */
+        NewProjectTimeValue: {
+            /**
+             * Format: int32
+             * @description A color of the value palette of FLD-044, 0–11.
+             */
+            color: number;
+            /** @description 1–100 characters, one line; unique among the project's own values of the list. */
+            name: string;
+        };
         /** @description A custom role to create (ACC-054). */
         NewRole: {
             description?: string;
@@ -6064,6 +6941,10 @@ export interface components {
             name: string;
             /** @description What it implies is added (ACC-046). */
             permissions?: components["schemas"]["PermissionKey"][];
+        };
+        NewRuleSet: {
+            machine_name: string;
+            title: string;
         };
         NewSavedSearch: {
             name: string;
@@ -6088,6 +6969,57 @@ export interface components {
         NewTag: {
             /** Format: int32 */
             color?: number | null;
+            name: string;
+        };
+        /** @description A list to create (TIME-019). It is global: a project is offered it afterwards. */
+        NewTimeAttribute: {
+            /** @description 1–100 characters, one line, without `< > / :`; unique in the instance ignoring case. */
+            name: string;
+            values?: components["schemas"]["NewTimeValue"][];
+        };
+        /** @description The records of one request: all of them or none. */
+        NewTimeEntries: {
+            /** @description 1–100 records. */
+            records: components["schemas"]["NewTimeEntry"][];
+        };
+        /** @description A record to log (TIME-027, TIME-029). */
+        NewTimeEntry: {
+            /** @description One value per list the project offers. */
+            attributes?: components["schemas"]["TimeAttributeValueInput"][];
+            /**
+             * Format: int64
+             * @description Whose time it is: an active account; `null` is the caller. For another person the caller
+             *     needs `time.create.other`.
+             */
+            author_id: number | null;
+            /**
+             * Format: date
+             * @description The author's calendar day, `YYYY-MM-DD`, of years 1–9999.
+             */
+            date: string;
+            /** @description Markdown, at most 64 KiB. */
+            description: string | null;
+            /**
+             * Format: int32
+             * @description 1…1000000000.
+             */
+            minutes: number;
+            /**
+             * Format: int64
+             * @description A value of the work type the project offers; `null` without one.
+             */
+            type_id: number | null;
+        };
+        /** @description A value to add to a list (TIME-020). */
+        NewTimeValue: {
+            /**
+             * Format: int64
+             * @description Right after this value; at the end when absent.
+             */
+            after?: number | null;
+            /** Format: int32 */
+            color: number;
+            /** @description 1–100 characters, one line; unique in the list ignoring case. */
             name: string;
         };
         /** @description A value to add (FLD-032). Properties of other kinds are refused. */
@@ -6449,6 +7381,7 @@ export interface components {
                  * @description Send it with edits of the summary or description (ISS-051).
                  */
                 text_version: number;
+                time: components["schemas"]["IssueTime"] | null;
                 /** Format: date-time */
                 updated_at: string;
                 updater: components["schemas"]["UserRef"] | null;
@@ -6590,6 +7523,77 @@ export interface components {
             next_cursor: string | null;
         };
         /** @description One page of a list. */
+        Page_TimeAttributeSummary: {
+            items: {
+                /** @description An archived list is offered nowhere; entries keep their values. */
+                archived: boolean;
+                builtin: components["schemas"]["TimeAttributeBuiltin"] | null;
+                /** Format: int64 */
+                id: number;
+                name: string;
+                /**
+                 * Format: int64
+                 * @description Projects that offer it.
+                 */
+                projects: number;
+                /**
+                 * Format: int64
+                 * @description Values it has, archived ones included.
+                 */
+                values: number;
+                /**
+                 * Format: int64
+                 * @description Changes with the list and with its values; a change sends the list back with its new one.
+                 */
+                version: number;
+            }[];
+            /** @description Pass as `cursor` to get the next page; `null` on the last page. */
+            next_cursor: string | null;
+        };
+        /** @description One page of a list. */
+        Page_TimeEntry: {
+            items: {
+                attributes?: components["schemas"]["TimeAttributeValue"][];
+                /** @description Whose time it is. */
+                author: components["schemas"]["UserRef"];
+                /** Format: date-time */
+                created_at: string;
+                /** @description Who logged it. */
+                creator: components["schemas"]["UserRef"];
+                /**
+                 * Format: date
+                 * @description The author's calendar day, `YYYY-MM-DD`.
+                 */
+                date: string;
+                deleted: components["schemas"]["TimeEntryDeletion"] | null;
+                /** @description Markdown; `null` without a description and on a deleted entry. */
+                description: string | null;
+                /** @description The description rendered; empty on a deleted entry. */
+                html: string;
+                /** Format: int64 */
+                id: number;
+                issue: components["schemas"]["IssueRef"];
+                kind: components["schemas"]["TimeEntryKind"];
+                /** Format: int32 */
+                minutes: number;
+                origin: components["schemas"]["HistoryOrigin"];
+                refs: components["schemas"]["TextRefs"] | null;
+                type: components["schemas"]["TimeValueRef"] | null;
+                /**
+                 * Format: date-time
+                 * @description `null` until the first edit.
+                 */
+                updated_at: string | null;
+                /**
+                 * Format: int64
+                 * @description Send it with edits.
+                 */
+                version: number;
+            }[];
+            /** @description Pass as `cursor` to get the next page; `null` on the last page. */
+            next_cursor: string | null;
+        };
+        /** @description One page of a list. */
         Page_UserRef: {
             items: {
                 /**
@@ -6664,7 +7668,7 @@ export interface components {
          * @description What a permission is about.
          * @enum {string}
          */
-        PermissionEntity: "system" | "user" | "project" | "issue" | "comment" | "attachment" | "visibility";
+        PermissionEntity: "system" | "user" | "project" | "issue" | "comment" | "attachment" | "visibility" | "automation" | "time";
         /** @description One permission of the catalog (ACC-034). */
         PermissionInfo: {
             /** @description Switched off together with this one (ACC-046). */
@@ -6681,7 +7685,7 @@ export interface components {
          * @description A permission of the fixed catalog. Keys are stable public identifiers.
          * @enum {string}
          */
-        PermissionKey: "system.read" | "system.write" | "user.directory" | "user.details" | "user.self" | "user.update" | "user.create" | "user.delete" | "project.create" | "project.basic" | "project.full" | "project.update" | "project.delete" | "issue.read" | "issue.create" | "issue.update" | "issue.delete" | "issue.link" | "issue.private.read" | "issue.private.update" | "issue.watchers.read" | "issue.watchers.update" | "issue.voters.read" | "issue.silent" | "visibility.bypass" | "comment.create" | "comment.read" | "comment.update.own" | "comment.delete.own" | "comment.update.any" | "comment.delete.any" | "attachment.create" | "attachment.update" | "attachment.delete";
+        PermissionKey: "system.read" | "system.write" | "user.directory" | "user.details" | "user.self" | "user.update" | "user.create" | "user.delete" | "project.create" | "project.basic" | "project.full" | "project.update" | "project.delete" | "issue.read" | "issue.create" | "issue.update" | "issue.delete" | "issue.link" | "issue.private.read" | "issue.private.update" | "issue.watchers.read" | "issue.watchers.update" | "issue.voters.read" | "issue.silent" | "visibility.bypass" | "comment.create" | "comment.read" | "comment.update.own" | "comment.delete.own" | "comment.update.any" | "comment.delete.any" | "attachment.create" | "attachment.update" | "attachment.delete" | "automation.read" | "automation.update" | "time.create" | "time.create.other" | "time.read" | "time.update.own" | "time.update.any";
         /**
          * @description What a permission lets one do.
          * @enum {string}
@@ -6721,7 +7725,7 @@ export interface components {
             end: number;
             /**
              * @description `set_field`, `tag`, `move`, `link`, `duplicate`, `visibility`, `board`, `star`, `vote`,
-             *     `comment`, `delete`, `clone`.
+             *     `comment`, `log`, `delete`, `clone`.
              */
             kind: string;
             /**
@@ -6980,6 +7984,23 @@ export interface components {
          * @enum {string}
          */
         ProjectKind: "standard" | "service_desk";
+        /** @description One module of a set as the project tab shows it (AUT-025). */
+        ProjectModuleView: {
+            /** @description The project's own toggle; other projects are not affected (AUT-020). */
+            enabled: boolean;
+            kind: components["schemas"]["ModuleKind"];
+            name: string;
+            /**
+             * Format: int32
+             * @description The stored on-change order (AUT-026); null is the default order.
+             */
+            position: number | null;
+            /**
+             * @description What the rule still lacks in this project (AUT-018): the needs-setup badge and its
+             *     reason; empty for a rule that needs nothing.
+             */
+            unmet: components["schemas"]["RuleNeedView"][];
+        };
         /** @description Changes of the general settings (PRJ-038, PRJ-039); absent fields stay. */
         ProjectPatch: {
             /**
@@ -7028,6 +8049,32 @@ export interface components {
             logo_url: string | null;
             name: string;
         };
+        /** @description One attached set of the project tab. */
+        ProjectRuleSetView: {
+            auto_attach: boolean;
+            built_in: boolean;
+            /** Format: int64 */
+            id: number;
+            machine_name: string;
+            /** @description A built-in set locally modified (AUT-029): the badge. */
+            modified: boolean;
+            modules: components["schemas"]["ProjectModuleView"][];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The «Правила» tab's attached sets with the project's optimistic version. */
+        ProjectRuleSetsView: {
+            items: components["schemas"]["ProjectRuleSetView"][];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description Changes of a value of the project's own; absent fields stay. */
+        ProjectTimeValuePatch: {
+            /** Format: int32 */
+            color: number | null;
+            name: string | null;
+        };
         /**
          * @description Completion for the query bar (QRY-056…QRY-058): the check — tokens and problems for the
          *     highlighting and markers — plus the suggestions at the caret.
@@ -7062,7 +8109,7 @@ export interface components {
          * @description Every problem a query can have. Closed: clients translate each one.
          * @enum {string}
          */
-        QueryProblemCode: "unclosed_quote" | "unclosed_group" | "unexpected_close" | "unexpected_symbol" | "missing_value" | "missing_operand" | "empty_group" | "sort_twice" | "sort_in_group" | "bad_range" | "too_deep" | "too_many_terms" | "query_too_long" | "unknown_attribute" | "unknown_value" | "ambiguous_user" | "wrong_operator" | "bad_date" | "bad_number" | "not_sortable" | "too_many_sort_keys" | "deleted_reference" | "same_field_twice" | "field_shadowed" | "hide_resolved_ignored" | "ignored_common_word";
+        QueryProblemCode: "unclosed_quote" | "unclosed_group" | "unexpected_close" | "unexpected_symbol" | "missing_value" | "missing_operand" | "empty_group" | "sort_twice" | "sort_in_group" | "bad_range" | "too_deep" | "too_many_terms" | "query_too_long" | "unknown_attribute" | "unknown_value" | "ambiguous_user" | "wrong_operator" | "bad_date" | "bad_number" | "not_sortable" | "entry_group_op" | "too_many_sort_keys" | "deleted_reference" | "same_field_twice" | "field_shadowed" | "hide_resolved_ignored" | "ignored_common_word";
         /**
          * @description An error stops the query; a note only informs.
          * @enum {string}
@@ -7088,6 +8135,17 @@ export interface components {
             /** @description Sanitized HTML with markers. */
             html: string;
             refs: components["schemas"]["TextRefs"];
+        };
+        /** @description What the restore answered (AUT-029): the ids that went back to their shipped definitions. */
+        RestoreAnswer: {
+            restored: number[];
+        };
+        /**
+         * @description The restore request (AUT-029): the sets to reset; an empty list names every modified
+         *     built-in — the «restore all» of the list.
+         */
+        RestoreInput: {
+            sets?: number[];
         };
         /** @description A role with its permissions (ACC-053). */
         Role: {
@@ -7136,6 +8194,149 @@ export interface components {
             group: components["schemas"]["GroupRef"];
             /** @enum {string} */
             kind: "group";
+        };
+        /** @description One line of the rule log (AUT-115). */
+        RuleLogEntry: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            level: string;
+            message: string;
+            /** @description The module the line came from, by name. */
+            module: string;
+            /**
+             * Format: int64
+             * @description The attached project the rule ran for; absent for a global run.
+             */
+            project: number | null;
+        };
+        RuleLogView: {
+            items: components["schemas"]["RuleLogEntry"][];
+            /**
+             * Format: int64
+             * @description Set when older lines exist; pass as `cursor` for the next page.
+             */
+            next_cursor: number | null;
+        };
+        /** @description One module of a set: exactly one rule, or a helper other modules import. */
+        RuleModuleView: {
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["ModuleKind"];
+            name: string;
+            /** @description A built-in module with a local text standing over the shipped one (AUT-029). */
+            overridden: boolean;
+            /**
+             * @description What the last compile of the set found in this module (AUT-014): empty when it
+             *     compiles; until it is empty the module cannot be enabled or the set attached.
+             */
+            problems?: components["schemas"]["RuleProblem"][];
+            /** @description The text that runs: the local override of a built-in module when there is one. */
+            text: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Who saved the text that runs, the last to change the module (AUT-112). */
+            updated_by: components["schemas"]["UserRef"];
+        };
+        /**
+         * @description One unmet requirement of a rule in a project (AUT-018): the rule is enabled but inactive
+         *     there until this stands. `kind` is one of `field`, `value`, `user`, `group`, `project`,
+         *     `issue`, `tag`, `search`, `link`, `time-tracking` (nothing to name: an empty alias); the
+         *     fields carry what each kind looks up. `fixable` marks
+         *     what auto-fix can create (AUT-019) — fields, values and link types; the rest is manual.
+         */
+        RuleNeedView: {
+            /** @description The alias the script declared. */
+            alias: string;
+            /** @description For a `value`: the alias of the field it belongs to. */
+            field: string | null;
+            /** @description For a `field`: the field kind key, and whether it holds many values. */
+            field_kind: string | null;
+            fixable: boolean;
+            /**
+             * Format: int64
+             * @description For an `issue`: the id looked up.
+             */
+            id: number | null;
+            /** @description For a `link`: the inward name, when the type is directed. */
+            inward: string | null;
+            kind: string;
+            multi: boolean | null;
+            /** @description The real name looked up — a login for users; absent when only the alias was given. */
+            name: string | null;
+        };
+        /**
+         * @description One compile problem of a module (AUT-014): the line where the sandbox could tell, and the
+         *     message the editor underlines and the admin list shows.
+         */
+        RuleProblem: {
+            /**
+             * Format: int32
+             * @description The line of the author's text; absent where the check has no position.
+             */
+            line: number | null;
+            message: string;
+        };
+        RuleSetList: {
+            items: components["schemas"]["RuleSetView"][];
+        };
+        /** @description One project's needs-setup rows for one set: which rules lack what there (AUT-018). */
+        RuleSetNeed: {
+            module: string;
+            /** Format: int64 */
+            project: number;
+            unmet: components["schemas"]["RuleNeedView"][];
+        };
+        /**
+         * @description Changes of a set; absent fields stay. The auto-attach flag takes the low-level admin right
+         *     (AUT-021), the title the edit right of ACC-043.
+         */
+        RuleSetPatch: {
+            auto_attach?: boolean | null;
+            title?: string | null;
+        };
+        /**
+         * @description The local state of a set in one project: one module's toggle (AUT-020) or the stored order of
+         *     the on-change modules (AUT-026) — one change per request.
+         */
+        RuleSetProjectPatch: {
+            enabled?: boolean | null;
+            /** @description The module to toggle. */
+            module?: string | null;
+            /** @description Every on-change module of the set by name, in the new order. */
+            order?: string[] | null;
+        };
+        /** @description A rule set with its modules inlined (§5.1). */
+        RuleSetView: {
+            /** @description The projects the set is attached to. */
+            attached: number[];
+            /** @description Attaches the set to every new project automatically (AUT-021). */
+            auto_attach: boolean;
+            /** @description A shipped set, defined in code and seeded at startup (AUT-029). */
+            built_in: boolean;
+            /** @description The caller may edit, delete and upload over this set (ACC-043). */
+            can_update: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            machine_name: string;
+            /**
+             * @description A built-in set locally modified: its effective definition no longer matches the shipped
+             *     one, so an upgrade will not rewrite it.
+             */
+            modified: boolean;
+            modules: components["schemas"]["RuleModuleView"][];
+            /**
+             * @description What the set's rules still lack per attached project (AUT-018): the badge and its
+             *     reasons.
+             */
+            needs: components["schemas"]["RuleSetNeed"][];
+            settings: components["schemas"]["SettingDecl"][];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @description One rule of the project's rules tab (§3.11). */
         RuleView: {
@@ -7274,6 +8475,37 @@ export interface components {
             start_date: string | null;
             /** Format: int64 */
             version: number;
+        };
+        /** @description One declared setting of a set (AUT-054). */
+        SettingDecl: {
+            key: string;
+            /** @description Whether the value lives once for the whole instance or once per attached project. */
+            scope: components["schemas"]["SettingScope"];
+            /** @description Write-only: never read back, injected by the host into the scripts' calls. */
+            secret: boolean;
+            /** @description `string`, `number` or `boolean`. */
+            type: string;
+        };
+        /** @description One setting to write: a plain value, or a secret to seal. */
+        SettingInput: {
+            key: string;
+            secret?: string | null;
+            value?: unknown;
+        };
+        /** @enum {string} */
+        SettingScope: "global" | "project";
+        /** @description One setting as it answers: the value, or only the fact that a secret is set (AUT-054). */
+        SettingValue: {
+            key: string;
+            secret_set: boolean;
+            /** @description Absent for a secret: a secret is write-only. */
+            value?: unknown;
+        };
+        SettingsPut: {
+            values: components["schemas"]["SettingInput"][];
+        };
+        SettingsView: {
+            values: components["schemas"]["SettingValue"][];
         };
         /** @description Everything the setup wizard asks for. Problems are reported per field (`invalid_request`). */
         SetupRequest: {
@@ -7440,7 +8672,7 @@ export interface components {
          * @description What a suggestion is about; clients label and order by it.
          * @enum {string}
          */
-        SuggestionGroup: "command" | "attribute" | "value" | "link" | "tag" | "project" | "user" | "group" | "board" | "sprint" | "special" | "empty" | "date" | "issue" | "recent" | "keyword" | "sort_key" | "sort_direction";
+        SuggestionGroup: "command" | "action" | "attribute" | "value" | "link" | "tag" | "project" | "user" | "group" | "board" | "sprint" | "special" | "empty" | "date" | "issue" | "recent" | "keyword" | "sort_key" | "sort_direction";
         /** @description A tag the caller owns or that is shared with them (ISS-034, ISS-037). */
         Tag: {
             abilities: components["schemas"]["SharingAbilities"];
@@ -7514,6 +8746,372 @@ export interface components {
             /** @description People mentioned (`tf-user:` markers). */
             users: components["schemas"]["UserRef"][];
         };
+        /** @description What the person may do with the time entries of a project. */
+        TimeAbilities: {
+            /** @description Edit and delete other people's entries. */
+            edit_any: boolean;
+            /** @description Edit and delete one's own entries. */
+            edit_own: boolean;
+            /** @description Log entries for oneself. */
+            log: boolean;
+            /** @description Log entries for other people. */
+            log_for_others: boolean;
+            /** @description Read the entries of other people; one's own need only `log`. */
+            read: boolean;
+        };
+        /** @description One list with its values and the projects that offer it. */
+        TimeAttribute: {
+            /** @description An archived list is offered nowhere; entries keep their values. */
+            archived: boolean;
+            builtin: components["schemas"]["TimeAttributeBuiltin"] | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description The projects that offer it. */
+            projects: components["schemas"]["ProjectRef"][];
+            /** @description Its values in their order, archived ones included. */
+            values: components["schemas"]["TimeValue"][];
+            /**
+             * Format: int64
+             * @description Changes with the list and with its values; a change sends the list back with its new one.
+             */
+            version: number;
+        };
+        /**
+         * @description The lists that are built in.
+         * @enum {string}
+         */
+        TimeAttributeBuiltin: "work_type";
+        /** @description A new name for a list. */
+        TimeAttributePatch: {
+            name: string;
+            /**
+             * Format: int64
+             * @description The version the change was made on.
+             */
+            version: number;
+        };
+        /** @description The projects that offer a list from now on. */
+        TimeAttributeProjects: {
+            ids: number[];
+        };
+        /** @description A list as an entry names it. */
+        TimeAttributeRef: {
+            builtin: components["schemas"]["TimeAttributeBuiltin"] | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description One list an entry may carry, as the list of all shows it. */
+        TimeAttributeSummary: {
+            /** @description An archived list is offered nowhere; entries keep their values. */
+            archived: boolean;
+            builtin: components["schemas"]["TimeAttributeBuiltin"] | null;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description Projects that offer it.
+             */
+            projects: number;
+            /**
+             * Format: int64
+             * @description Values it has, archived ones included.
+             */
+            values: number;
+            /**
+             * Format: int64
+             * @description Changes with the list and with its values; a change sends the list back with its new one.
+             */
+            version: number;
+        };
+        /** @description A list an entry carries, with its value. */
+        TimeAttributeValue: {
+            attribute: components["schemas"]["TimeAttributeRef"];
+            value: components["schemas"]["TimeValueRef"];
+        };
+        /** @description A value a record of the log-time form carries. */
+        TimeAttributeValueInput: {
+            /** Format: int64 */
+            attribute_id: number;
+            /** Format: int64 */
+            value_id: number;
+        };
+        /** @description The lists to offer to a project, and to stop offering it (TIME-023, TIME-024). */
+        TimeAttributesPatch: {
+            add?: number[];
+            remove?: number[];
+        };
+        /** @description What a spent field holds in a project before it becomes computed (TIME-011). */
+        TimeBalance: {
+            /**
+             * Format: int64
+             * @description Issues that hold a value.
+             */
+            issues: number;
+            /**
+             * Format: int64
+             * @description Their minutes together.
+             */
+            minutes: number;
+        };
+        /**
+         * @description A time entry (TIME-014, TIME-027). A deleted one is a placeholder (TIME-033): its author,
+         *     its time and `deleted`; the description is `null`.
+         */
+        TimeEntry: {
+            attributes?: components["schemas"]["TimeAttributeValue"][];
+            /** @description Whose time it is. */
+            author: components["schemas"]["UserRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description Who logged it. */
+            creator: components["schemas"]["UserRef"];
+            /**
+             * Format: date
+             * @description The author's calendar day, `YYYY-MM-DD`.
+             */
+            date: string;
+            deleted: components["schemas"]["TimeEntryDeletion"] | null;
+            /** @description Markdown; `null` without a description and on a deleted entry. */
+            description: string | null;
+            /** @description The description rendered; empty on a deleted entry. */
+            html: string;
+            /** Format: int64 */
+            id: number;
+            issue: components["schemas"]["IssueRef"];
+            kind: components["schemas"]["TimeEntryKind"];
+            /** Format: int32 */
+            minutes: number;
+            origin: components["schemas"]["HistoryOrigin"];
+            refs: components["schemas"]["TextRefs"] | null;
+            type: components["schemas"]["TimeValueRef"] | null;
+            /**
+             * Format: date-time
+             * @description `null` until the first edit.
+             */
+            updated_at: string | null;
+            /**
+             * Format: int64
+             * @description Send it with edits.
+             */
+            version: number;
+        };
+        /** @description The entries a `batch` found, in the order of their ids; an unknown or unseen one is left out. */
+        TimeEntryBatch: {
+            items: components["schemas"]["TimeEntry"][];
+        };
+        /** @description The deletion of an entry. */
+        TimeEntryDeletion: {
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["UserRef"] | null;
+        };
+        /** @description The caller's draft of the log-time form on an issue: one per person and issue. */
+        TimeEntryDraft: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            issue: number;
+            records: components["schemas"]["TimeEntryDraftRecord"][];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The records of a draft of the log-time form. */
+        TimeEntryDraftInput: {
+            /** @description At most 100. */
+            records: components["schemas"]["TimeEntryDraftRecord"][];
+        };
+        /** @description One record of the log-time form as a draft keeps it: any field may be missing. */
+        TimeEntryDraftRecord: {
+            attributes?: components["schemas"]["TimeAttributeValueInput"][];
+            /** Format: int64 */
+            author_id: number | null;
+            /** Format: date */
+            date: string | null;
+            description: string | null;
+            /** Format: int32 */
+            minutes: number | null;
+            /** Format: int64 */
+            type_id: number | null;
+        };
+        /** @description The entries a `batch` reads. */
+        TimeEntryIds: {
+            /** @description 1–100 ids. */
+            ids: number[];
+        };
+        /** @description A time entry in the stream, at its logging (TIME-034). A deleted entry is a placeholder. */
+        TimeEntryItem: {
+            /** Format: date-time */
+            at: string;
+            entry: components["schemas"]["TimeEntry"];
+            /**
+             * Format: int64
+             * @description The record's ID: a cursor of the stream.
+             */
+            id: number;
+        };
+        /**
+         * @description Why an entry is there.
+         * @enum {string}
+         */
+        TimeEntryKind: "work" | "balance";
+        /**
+         * @description Changes of an entry (TIME-029, TIME-032); an absent field stays, `null` clears the type or
+         *     the description.
+         */
+        TimeEntryPatch: {
+            attributes: components["schemas"]["TimeAttributeValueInput"][] | null;
+            /** Format: int64 */
+            author_id: number | null;
+            /** Format: date */
+            date: string | null;
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description Another issue the entry moves to; the entry takes its project's lists.
+             */
+            issue_id: number | null;
+            /** Format: int32 */
+            minutes: number | null;
+            /** Format: int64 */
+            type_id?: number | null;
+            /**
+             * Format: int64
+             * @description The version the edit started from: a stale one is refused.
+             */
+            version: number;
+        };
+        /** @description A list the project offers, with the values a new entry may carry (TIME-018). */
+        TimeOffered: {
+            attribute: components["schemas"]["TimeAttributeRef"];
+            /** @description The global values the project did not switch off, in their order, then its own. */
+            values: components["schemas"]["TimeValue"][];
+        };
+        /** @description What deleting a list, or one of its values, takes off the entries (TIME-021, TIME-025). */
+        TimePurgeImpact: {
+            /**
+             * Format: int64
+             * @description Entries that lose a value, or their type.
+             */
+            entries: number;
+            /**
+             * Format: int64
+             * @description The projects these entries are in.
+             */
+            projects: number;
+        };
+        /** @description The job that converts a project for tracking while it has not finished (TIME-011). */
+        TimeSetupJob: {
+            /** @description Whether someone asked the running job to stop. */
+            cancel_requested: boolean;
+            /** Format: int64 */
+            id: number;
+            progress: components["schemas"]["JobProgress"];
+            state: components["schemas"]["AdminJobState"];
+        };
+        /** @description Tracking as a project sets it (TIME-009…TIME-013). */
+        TimeTracking: {
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description What the spent time is compared with; `None`: tracking without estimates (TIME-013).
+             */
+            estimation_field_id: number | null;
+            /**
+             * Format: int64
+             * @description The field computed from the entries; `None`: logging pauses until one is chosen.
+             */
+            spent_field_id: number | null;
+        };
+        /**
+         * @description Changes of the settings (TIME-009…TIME-013); an absent field stays as it is, `null` clears
+         *     a slot.
+         */
+        TimeTrackingPatch: {
+            enabled: boolean | null;
+            /** Format: int64 */
+            estimation_field_id?: number | null;
+            /** Format: int64 */
+            spent_field_id?: number | null;
+            /**
+             * Format: int64
+             * @description The version of the project the change was made on.
+             */
+            version: number;
+        };
+        /**
+         * @description What the project tab and the log dialog load: the settings, the lists the project offers and
+         *     the caller's abilities.
+         */
+        TimeTrackingView: {
+            /** @description The lists the project offers, each with the values a new entry may carry. */
+            attributes: components["schemas"]["TimeOffered"][];
+            /** @description The lists of the instance the project does not offer yet, by name (TIME-023). */
+            available: components["schemas"]["TimeAttributeRef"][];
+            can: components["schemas"]["TimeAbilities"];
+            setup_job: components["schemas"]["TimeSetupJob"] | null;
+            tracking: components["schemas"]["TimeTracking"];
+            /**
+             * Format: int64
+             * @description The project's version, which a change sends back.
+             */
+            version: number;
+        };
+        /** @description A value of a list. */
+        TimeValue: {
+            /** @description An archived value is offered nowhere; entries keep it. */
+            archived: boolean;
+            /**
+             * Format: int32
+             * @description A color of the value palette of FLD-044, 0–11.
+             */
+            color: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description Where to move a value of a list. */
+        TimeValueMove: {
+            /**
+             * Format: int64
+             * @description `null` moves it first.
+             */
+            after: number | null;
+            /** Format: int64 */
+            value_id: number;
+        };
+        /** @description Changes of a value; absent fields stay. */
+        TimeValuePatch: {
+            /** Format: int32 */
+            color?: number | null;
+            name?: string | null;
+            /**
+             * Format: int64
+             * @description The version of the list the change was made on: every change of a value is a change of
+             *     the list.
+             */
+            version: number;
+        };
+        /** @description A value of a list as an entry carries it. */
+        TimeValueRef: {
+            /** @description An archived value is offered nowhere; the entry keeps it. */
+            archived: boolean;
+            /**
+             * Format: int32
+             * @description A color of the value palette of FLD-044, 0–11.
+             */
+            color: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description The global values of a list the project switches on and off (TIME-018). */
+        TimeValuesSwitch: {
+            off?: number[];
+            on?: number[];
+        };
         /** @enum {string} */
         TokenClass: "attribute" | "value" | "keyword" | "operator" | "text" | "punctuation" | "error";
         /**
@@ -7521,6 +9119,26 @@ export interface components {
          * @enum {string}
          */
         TokenScope: "tracker.read" | "tracker.write" | "admin.read" | "admin.write";
+        /** @description What an issue and its visible subtasks hold together, in minutes (TIME-041). */
+        Totals: {
+            /**
+             * Format: int64
+             * @description `null` when neither the issue nor a visible subtask holds an estimation.
+             */
+            estimation: number | null;
+            /**
+             * Format: int64
+             * @description The estimation minus the spent time of unresolved issues, never below zero.
+             */
+            remaining: number;
+            /** Format: int64 */
+            spent: number;
+            /**
+             * Format: int64
+             * @description The spent time beyond the estimation, never below zero.
+             */
+            underestimation: number;
+        };
         /** @description A cell showing fewer cards than it holds (BRD-057). */
         TruncatedCell: {
             /** Format: int64 */
@@ -7709,18 +9327,28 @@ export interface components {
          * @enum {string}
          */
         WipState: "within" | "under" | "over";
-        /** @description The work day and week durations are counted in: `1d` is a work day, `1w` a work week. */
+        /**
+         * @description The work schedule durations are read and shown in (TIME-001…TIME-003): `1d` is a work day,
+         *     `1w` a work week.
+         */
         WorkSchedule: {
             /**
              * Format: int64
-             * @description Minutes in a work day.
+             * @description Minutes in a work day, 30–1440.
              */
             day_minutes: number;
+            /** @description The working days of the week, ascending: 1 is Monday, 7 is Sunday. */
+            days: number[];
             /**
              * Format: int64
              * @description Work days in a week.
              */
             week_days: number;
+            /**
+             * Format: int32
+             * @description The day a week starts on: 1 is Monday, 7 is Sunday.
+             */
+            week_start: number;
         };
     };
     responses: never;
@@ -7733,6 +9361,13 @@ export type AccessMap = components['schemas']['AccessMap'];
 export type Account = components['schemas']['Account'];
 export type AccountPatch = components['schemas']['AccountPatch'];
 export type AccountSummary = components['schemas']['AccountSummary'];
+export type ActionAnswer = components['schemas']['ActionAnswer'];
+export type ActionInput = components['schemas']['ActionInput'];
+export type ActionItem = components['schemas']['ActionItem'];
+export type ActionList = components['schemas']['ActionList'];
+export type ActionRun = components['schemas']['ActionRun'];
+export type ActionTarget = components['schemas']['ActionTarget'];
+export type ActionTargetKind = components['schemas']['ActionTargetKind'];
 export type ActivityItem = components['schemas']['ActivityItem'];
 export type ActivityOrder = components['schemas']['ActivityOrder'];
 export type ActivityPage = components['schemas']['ActivityPage'];
@@ -7751,6 +9386,7 @@ export type Assignment = components['schemas']['Assignment'];
 export type Assignments = components['schemas']['Assignments'];
 export type AssistRequest = components['schemas']['AssistRequest'];
 export type AttachField = components['schemas']['AttachField'];
+export type AttachInput = components['schemas']['AttachInput'];
 export type Attachment = components['schemas']['Attachment'];
 export type AttachmentAbilities = components['schemas']['AttachmentAbilities'];
 export type AttachmentPage = components['schemas']['AttachmentPage'];
@@ -7855,11 +9491,14 @@ export type FieldKind = components['schemas']['FieldKind'];
 export type FieldOptions = components['schemas']['FieldOptions'];
 export type FieldPatch = components['schemas']['FieldPatch'];
 export type FieldRef = components['schemas']['FieldRef'];
+export type FieldTransition = components['schemas']['FieldTransition'];
 export type FieldValueChange = components['schemas']['FieldValueChange'];
 export type FieldValueInput = components['schemas']['FieldValueInput'];
 export type FieldValuesChange = components['schemas']['FieldValuesChange'];
 export type FileKind = components['schemas']['FileKind'];
 export type FileRef = components['schemas']['FileRef'];
+export type FixInput = components['schemas']['FixInput'];
+export type FixView = components['schemas']['FixView'];
 export type Group = components['schemas']['Group'];
 export type GroupDeletion = components['schemas']['GroupDeletion'];
 export type GroupDeletionImpact = components['schemas']['GroupDeletionImpact'];
@@ -7902,8 +9541,10 @@ export type IssuePage = components['schemas']['IssuePage'];
 export type IssuePatch = components['schemas']['IssuePatch'];
 export type IssuePlace = components['schemas']['IssuePlace'];
 export type IssueProblem = components['schemas']['IssueProblem'];
+export type IssueRef = components['schemas']['IssueRef'];
 export type IssueResult = components['schemas']['IssueResult'];
 export type IssueSearchPage = components['schemas']['IssueSearchPage'];
+export type IssueTime = components['schemas']['IssueTime'];
 export type IssueWatchers = components['schemas']['IssueWatchers'];
 export type JobProgress = components['schemas']['JobProgress'];
 export type Lane = components['schemas']['Lane'];
@@ -7955,6 +9596,8 @@ export type MarkdownProfile = components['schemas']['MarkdownProfile'];
 export type MembersChange = components['schemas']['MembersChange'];
 export type MentionCandidates = components['schemas']['MentionCandidates'];
 export type Message = components['schemas']['Message'];
+export type ModuleKind = components['schemas']['ModuleKind'];
+export type ModulePut = components['schemas']['ModulePut'];
 export type MoveAfter = components['schemas']['MoveAfter'];
 export type MoveChange = components['schemas']['MoveChange'];
 export type MoveIssue = components['schemas']['MoveIssue'];
@@ -7981,10 +9624,17 @@ export type NewLane = components['schemas']['NewLane'];
 export type NewLinkType = components['schemas']['NewLinkType'];
 export type NewNotificationSubscription = components['schemas']['NewNotificationSubscription'];
 export type NewProject = components['schemas']['NewProject'];
+export type NewProjectTimeAttribute = components['schemas']['NewProjectTimeAttribute'];
+export type NewProjectTimeValue = components['schemas']['NewProjectTimeValue'];
 export type NewRole = components['schemas']['NewRole'];
+export type NewRuleSet = components['schemas']['NewRuleSet'];
 export type NewSavedSearch = components['schemas']['NewSavedSearch'];
 export type NewSprint = components['schemas']['NewSprint'];
 export type NewTag = components['schemas']['NewTag'];
+export type NewTimeAttribute = components['schemas']['NewTimeAttribute'];
+export type NewTimeEntries = components['schemas']['NewTimeEntries'];
+export type NewTimeEntry = components['schemas']['NewTimeEntry'];
+export type NewTimeValue = components['schemas']['NewTimeValue'];
 export type NewValue = components['schemas']['NewValue'];
 export type NewValueSet = components['schemas']['NewValueSet'];
 export type NotificationBody = components['schemas']['NotificationBody'];
@@ -8011,6 +9661,8 @@ export type PageProject = components['schemas']['Page_Project'];
 export type PageRole = components['schemas']['Page_Role'];
 export type PageSavedSearch = components['schemas']['Page_SavedSearch'];
 export type PageTag = components['schemas']['Page_Tag'];
+export type PageTimeAttributeSummary = components['schemas']['Page_TimeAttributeSummary'];
+export type PageTimeEntry = components['schemas']['Page_TimeEntry'];
 export type PageUserRef = components['schemas']['Page_UserRef'];
 export type PageValueSetSummary = components['schemas']['Page_ValueSetSummary'];
 export type PanelSide = components['schemas']['PanelSide'];
@@ -8039,9 +9691,13 @@ export type ProjectField = components['schemas']['ProjectField'];
 export type ProjectFieldPatch = components['schemas']['ProjectFieldPatch'];
 export type ProjectFields = components['schemas']['ProjectFields'];
 export type ProjectKind = components['schemas']['ProjectKind'];
+export type ProjectModuleView = components['schemas']['ProjectModuleView'];
 export type ProjectPatch = components['schemas']['ProjectPatch'];
 export type ProjectPeople = components['schemas']['ProjectPeople'];
 export type ProjectRef = components['schemas']['ProjectRef'];
+export type ProjectRuleSetView = components['schemas']['ProjectRuleSetView'];
+export type ProjectRuleSetsView = components['schemas']['ProjectRuleSetsView'];
+export type ProjectTimeValuePatch = components['schemas']['ProjectTimeValuePatch'];
 export type QueryAssist = components['schemas']['QueryAssist'];
 export type QueryCheck = components['schemas']['QueryCheck'];
 export type QueryProblem = components['schemas']['QueryProblem'];
@@ -8051,10 +9707,22 @@ export type QueryToken = components['schemas']['QueryToken'];
 export type Readiness = components['schemas']['Readiness'];
 export type ReadyStatus = components['schemas']['ReadyStatus'];
 export type Rendered = components['schemas']['Rendered'];
+export type RestoreAnswer = components['schemas']['RestoreAnswer'];
+export type RestoreInput = components['schemas']['RestoreInput'];
 export type Role = components['schemas']['Role'];
 export type RolePatch = components['schemas']['RolePatch'];
 export type RoleRef = components['schemas']['RoleRef'];
 export type RoleSource = components['schemas']['RoleSource'];
+export type RuleLogEntry = components['schemas']['RuleLogEntry'];
+export type RuleLogView = components['schemas']['RuleLogView'];
+export type RuleModuleView = components['schemas']['RuleModuleView'];
+export type RuleNeedView = components['schemas']['RuleNeedView'];
+export type RuleProblem = components['schemas']['RuleProblem'];
+export type RuleSetList = components['schemas']['RuleSetList'];
+export type RuleSetNeed = components['schemas']['RuleSetNeed'];
+export type RuleSetPatch = components['schemas']['RuleSetPatch'];
+export type RuleSetProjectPatch = components['schemas']['RuleSetProjectPatch'];
+export type RuleSetView = components['schemas']['RuleSetView'];
 export type RuleView = components['schemas']['RuleView'];
 export type RulesPatch = components['schemas']['RulesPatch'];
 export type RulesView = components['schemas']['RulesView'];
@@ -8067,6 +9735,12 @@ export type SetKind = components['schemas']['SetKind'];
 export type SetMembersChange = components['schemas']['SetMembersChange'];
 export type SetUse = components['schemas']['SetUse'];
 export type SetValue = components['schemas']['SetValue'];
+export type SettingDecl = components['schemas']['SettingDecl'];
+export type SettingInput = components['schemas']['SettingInput'];
+export type SettingScope = components['schemas']['SettingScope'];
+export type SettingValue = components['schemas']['SettingValue'];
+export type SettingsPut = components['schemas']['SettingsPut'];
+export type SettingsView = components['schemas']['SettingsView'];
 export type SetupRequest = components['schemas']['SetupRequest'];
 export type SharedWith = components['schemas']['SharedWith'];
 export type SharedWithInput = components['schemas']['SharedWithInput'];
@@ -8093,8 +9767,41 @@ export type TagSharingInput = components['schemas']['TagSharingInput'];
 export type TeamChange = components['schemas']['TeamChange'];
 export type TemplateKey = components['schemas']['TemplateKey'];
 export type TextRefs = components['schemas']['TextRefs'];
+export type TimeAbilities = components['schemas']['TimeAbilities'];
+export type TimeAttribute = components['schemas']['TimeAttribute'];
+export type TimeAttributeBuiltin = components['schemas']['TimeAttributeBuiltin'];
+export type TimeAttributePatch = components['schemas']['TimeAttributePatch'];
+export type TimeAttributeProjects = components['schemas']['TimeAttributeProjects'];
+export type TimeAttributeRef = components['schemas']['TimeAttributeRef'];
+export type TimeAttributeSummary = components['schemas']['TimeAttributeSummary'];
+export type TimeAttributeValue = components['schemas']['TimeAttributeValue'];
+export type TimeAttributeValueInput = components['schemas']['TimeAttributeValueInput'];
+export type TimeAttributesPatch = components['schemas']['TimeAttributesPatch'];
+export type TimeBalance = components['schemas']['TimeBalance'];
+export type TimeEntry = components['schemas']['TimeEntry'];
+export type TimeEntryBatch = components['schemas']['TimeEntryBatch'];
+export type TimeEntryDeletion = components['schemas']['TimeEntryDeletion'];
+export type TimeEntryDraft = components['schemas']['TimeEntryDraft'];
+export type TimeEntryDraftInput = components['schemas']['TimeEntryDraftInput'];
+export type TimeEntryDraftRecord = components['schemas']['TimeEntryDraftRecord'];
+export type TimeEntryIds = components['schemas']['TimeEntryIds'];
+export type TimeEntryItem = components['schemas']['TimeEntryItem'];
+export type TimeEntryKind = components['schemas']['TimeEntryKind'];
+export type TimeEntryPatch = components['schemas']['TimeEntryPatch'];
+export type TimeOffered = components['schemas']['TimeOffered'];
+export type TimePurgeImpact = components['schemas']['TimePurgeImpact'];
+export type TimeSetupJob = components['schemas']['TimeSetupJob'];
+export type TimeTracking = components['schemas']['TimeTracking'];
+export type TimeTrackingPatch = components['schemas']['TimeTrackingPatch'];
+export type TimeTrackingView = components['schemas']['TimeTrackingView'];
+export type TimeValue = components['schemas']['TimeValue'];
+export type TimeValueMove = components['schemas']['TimeValueMove'];
+export type TimeValuePatch = components['schemas']['TimeValuePatch'];
+export type TimeValueRef = components['schemas']['TimeValueRef'];
+export type TimeValuesSwitch = components['schemas']['TimeValuesSwitch'];
 export type TokenClass = components['schemas']['TokenClass'];
 export type TokenScope = components['schemas']['TokenScope'];
+export type Totals = components['schemas']['Totals'];
 export type TruncatedCell = components['schemas']['TruncatedCell'];
 export type Upload = components['schemas']['Upload'];
 export type UsedIn = components['schemas']['UsedIn'];
@@ -12285,6 +13992,95 @@ export interface operations {
             };
         };
     };
+    issue_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Issue ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The actions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionList"];
+                };
+            };
+            /** @description No such issue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Issue ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionRun"];
+            };
+        };
+        responses: {
+            /** @description Whether the action applied, and what the rules said */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionAnswer"];
+                };
+            };
+            /** @description Malformed call */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /**
+             * @description No right to change the issue; or the action asks
+             *                 for a value, or got one of the wrong shape
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such issue, comment or attachment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     issue_activity: {
         parameters: {
             query?: {
@@ -12297,6 +14093,11 @@ export interface operations {
                 comments?: boolean;
                 /** @description Show change records; default `true` (HIST-008). */
                 changes?: boolean;
+                /**
+                 * @description Show time entries; default `true` (HIST-008, TIME-034). With comments and changes off,
+                 *     the page holds time entries alone.
+                 */
+                time?: boolean;
                 /**
                  * @description The page around this comment instead: the comment, older and newer items, newest first
                  *     (CNT-007). `from` and `direction` are ignored.
@@ -13274,6 +15075,11 @@ export interface operations {
                 /** @description Show change records; default `true` (HIST-008). */
                 changes?: boolean;
                 /**
+                 * @description Show time entries; default `true` (HIST-008, TIME-034). With comments and changes off,
+                 *     the page holds time entries alone.
+                 */
+                time?: boolean;
+                /**
                  * @description The page around this comment instead: the comment, older and newer items, newest first
                  *     (CNT-007). `from` and `direction` are ignored.
                  */
@@ -13512,6 +15318,192 @@ export interface operations {
                 };
             };
             /** @description No such issue or tag */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_time_entries: {
+        parameters: {
+            query?: {
+                /** @description Items per page, from 1 to the endpoint's maximum (at most 200); default 50. */
+                limit?: number;
+                /** @description `next_cursor` from the previous page; omit for the first page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Issue ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TimeEntry"];
+                };
+            };
+            /** @description A malformed cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such issue, or the caller may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    log_time_entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Issue ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTimeEntries"];
+            };
+        };
+        responses: {
+            /** @description The entries */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntry"][];
+                };
+            };
+            /** @description A bad record, named at `records.N.<field>` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `time.create`, or no `time.create.other` for another author */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such issue, or the caller may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A draft, an archived project, or the project does not track time (`time_tracking_off`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_time_entry_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Issue ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryDraft"] | null;
+                };
+            };
+            /** @description No such issue, or the caller may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_time_entry_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Issue ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeEntryDraftInput"];
+            };
+        };
+        responses: {
+            /** @description The draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryDraft"];
+                };
+            };
+            /** @description More than 100 records */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such issue, or the caller may not see it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15554,6 +17546,47 @@ export interface operations {
             };
         };
     };
+    list_project_rule_sets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attached sets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRuleSetsView"];
+                };
+            };
+            /** @description No tracker access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_project_rules: {
         parameters: {
             query?: never;
@@ -15813,6 +17846,494 @@ export interface operations {
                 };
             };
             /** @description No such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_project_time_attributes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeAttributesPatch"];
+            };
+        };
+        responses: {
+            /** @description The settings with the lists after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeTrackingView"];
+                };
+            };
+            /** @description No `project.update` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project or list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Archived project, an archived list, or the built-in work type leaves a project with tracking on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_project_time_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectTimeAttribute"];
+            };
+        };
+        responses: {
+            /** @description The settings with the new list offered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeTrackingView"];
+                };
+            };
+            /** @description Invalid or taken names, a color out of the palette */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `project.update` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_project_time_values: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+                /** @description List ID */
+                attribute_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeValuesSwitch"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeTrackingView"];
+                };
+            };
+            /** @description No `project.update` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project, list or value */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Archived project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_project_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+                /** @description List ID */
+                attribute_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectTimeValue"];
+            };
+        };
+        responses: {
+            /** @description The settings with the new value */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeTrackingView"];
+                };
+            };
+            /** @description An invalid or taken name, a color out of the palette */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `project.update` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project or list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    project_time_tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings, the lists and the caller's abilities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeTrackingView"];
+                };
+            };
+            /** @description No such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_project_time_tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeTrackingPatch"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeTrackingView"];
+                };
+            };
+            /** @description A field is not a duration field of the project, no spent field to switch on with */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `project.update` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Archived, or a stale version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    project_time_tracking_impact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+                spent_field: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issues with a value and their minutes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeBalance"];
+                };
+            };
+            /** @description Not a duration field of the project */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_project_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The purge is queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `project.update` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project, or not a value of this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_project_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectTimeValuePatch"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeTrackingView"];
+                };
+            };
+            /** @description An invalid or taken name, a color out of the palette */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `project.update` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such project, or not a value of this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    project_time_value_impact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries that lose the value, and their projects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimePurgeImpact"];
+                };
+            };
+            /** @description No such project, or not a value of this project */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16406,6 +18927,842 @@ export interface operations {
             };
             /** @description A predefined role */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_rule_sets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule sets the caller may read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetList"];
+                };
+            };
+            /** @description No tracker access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRuleSet"];
+            };
+        };
+        responses: {
+            /** @description The new set */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetView"];
+                };
+            };
+            /** @description Invalid values */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The machine name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": number[];
+            };
+        };
+        responses: {
+            /** @description The imported set */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetView"];
+                };
+            };
+            /** @description The archive is not a readable set */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Missing rights (ACC-043) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The set is built in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A cap is exceeded */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restore_rule_sets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreInput"];
+            };
+        };
+        responses: {
+            /** @description The sets are as shipped again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreAnswer"];
+                };
+            };
+            /** @description Missing rights (ACC-043) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A named set is not built in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetView"];
+                };
+            };
+            /** @description No such set, or not readable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rights in an attached project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A built-in set is not deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetPatch"];
+            };
+        };
+        responses: {
+            /** @description The set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetView"];
+                };
+            };
+            /** @description Missing rights (ACC-043) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set as a zip archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description No such set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_rule_log: {
+        parameters: {
+            query?: {
+                /** @description Only this module's lines, by name; absent is every module's. */
+                module?: string;
+                /** @description Only the lines of one level — `error`, `warn` or `info`; absent is every level. */
+                level?: string;
+                /** @description `next_cursor` of the previous log page. */
+                cursor?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleLogView"];
+                };
+            };
+            /** @description No such set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    clear_rule_log: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log is empty */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rights (ACC-043) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_rule_module: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+                /** @description Module name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModulePut"];
+            };
+        };
+        responses: {
+            /** @description The set with the module */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleSetView"];
+                };
+            };
+            /** @description Invalid name or text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Missing rights (ACC-043) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_rule_module: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+                /** @description Module name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The module is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rights (ACC-043) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set or module */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A built-in module is not deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    attach_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachInput"];
+            };
+        };
+        responses: {
+            /** @description The set is attached */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `project.update` there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set or project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No rule module to attach */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    detach_rule_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+                /** @description Project ID */
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set is detached */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `project.update` there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set or project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    patch_rule_set_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+                /** @description Project ID */
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetProjectPatch"];
+            };
+        };
+        responses: {
+            /** @description The change is stored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A module is named twice */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `project.update` there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set, project or module */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The order is not every on-change module */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fix_rule_set_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+                /** @description Project ID */
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixInput"];
+            };
+        };
+        responses: {
+            /** @description The fix ran; what still stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixView"];
+                };
+            };
+            /** @description A fix key names nothing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `project.update` there */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set or project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A value's field is not in the project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_rule_settings: {
+        parameters: {
+            query?: {
+                /** @description The project of a project-scoped setting; absent reads and writes the global scope. */
+                project?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsView"];
+                };
+            };
+            /** @description No such set or project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_rule_settings: {
+        parameters: {
+            query?: {
+                /** @description The project of a project-scoped setting; absent reads and writes the global scope. */
+                project?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Set ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPut"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsView"];
+                };
+            };
+            /** @description Missing rights (ACC-043) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such set or project */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17039,6 +20396,1164 @@ export interface operations {
                 };
             };
             /** @description No such tag */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_time_attributes: {
+        parameters: {
+            query?: {
+                /** @description Items per page, from 1 to the endpoint's maximum (at most 200); default 50. */
+                limit?: number;
+                /** @description `next_cursor` from the previous page; omit for the first page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lists, archived ones included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TimeAttributeSummary"];
+                };
+            };
+            /** @description No `system.read` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_time_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTimeAttribute"];
+            };
+        };
+        responses: {
+            /** @description The list */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description Invalid or taken names, an unknown `after` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_time_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description No `system.read` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_time_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The purge started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The built-in work type is never deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_time_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeAttributePatch"];
+            };
+        };
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description Invalid or taken name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    archive_time_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The built-in work type is never archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_time_attribute_impact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What would be removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimePurgeImpact"];
+                };
+            };
+            /** @description No `system.read` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_time_attribute_projects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsedIn"];
+                };
+            };
+            /** @description No `system.read` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_time_attribute_projects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeAttributeProjects"];
+            };
+        };
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list, or a project that is gone or being deleted */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The built-in work type stays in a project with tracking on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restore_time_attribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTimeValue"];
+            };
+        };
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description Invalid or taken name, an unknown `after` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeValueMove"];
+            };
+        };
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description A value after itself, or an unknown `after` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list or value */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The purge started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list or value */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeValuePatch"];
+            };
+        };
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description Invalid or taken name, a color out of the palette */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list or value */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    archive_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list or value */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_time_value_impact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What would be removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimePurgeImpact"];
+                };
+            };
+            /** @description No `system.read` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list or value */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restore_time_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List ID */
+                id: number;
+                /** @description Value ID */
+                value_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAttribute"];
+                };
+            };
+            /** @description No `system.write` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such list or value */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_time_entries_across: {
+        parameters: {
+            query?: {
+                /** @description Only this project's entries; the issue query's names resolve within it. */
+                project?: number;
+                /**
+                 * @description An issue query: only entries on the issues it matches, as the caller sees them. Empty
+                 *     is every issue.
+                 */
+                q?: string;
+                /** @description IANA name; the instance's `default_time_zone` when `null`. */
+                time_zone?: string;
+                /** @description From this day, `YYYY-MM-DD`. */
+                from?: string;
+                /** @description To this day, `YYYY-MM-DD`. */
+                to?: string;
+                /** @description Authors: comma-separated account IDs, as `3,7`. */
+                authors?: string;
+                /**
+                 * @description Types of work: comma-separated value IDs, with `none` for the entries without a type,
+                 *     as `12,none`.
+                 */
+                types?: string;
+                /**
+                 * @description Values of lists: comma-separated `attribute:value` pairs, as `5:10,5:11,7:20`. An entry
+                 *     matches when each list named carries one of its values named.
+                 */
+                attributes?: string;
+                /** @description Items per page, from 1 to the endpoint's maximum (at most 200); default 50. */
+                limit?: number;
+                /** @description `next_cursor` from the previous page; omit for the first page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TimeEntry"];
+                };
+            };
+            /** @description A malformed cursor or parameter, or a query that does not parse */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    batch_time_entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeEntryIds"];
+            };
+        };
+        responses: {
+            /** @description The entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryBatch"];
+                };
+            };
+            /** @description More than 100 ids */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_time_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Entry ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntry"];
+                };
+            };
+            /** @description No such entry, or the caller may not read it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_time_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Entry ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `time.update.own` or `time.update.any` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such entry */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_time_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Entry ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeEntryPatch"];
+            };
+        };
+        responses: {
+            /** @description The entry after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntry"];
+                };
+            };
+            /** @description A bad field; a type or a value the project does not offer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No `time.update.own` or `time.update.any`; for a new author or issue no `time.create` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such entry */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Deleted, changed by someone else, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restore_time_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Entry ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntry"];
+                };
+            };
+            /** @description No `time.update.own` or `time.update.any` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such entry */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    replace_time_entry_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Draft ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeEntryDraftInput"];
+            };
+        };
+        responses: {
+            /** @description The draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryDraft"];
+                };
+            };
+            /** @description More than 100 records */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such draft of the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_time_entry_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Draft ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such draft of the caller */
             404: {
                 headers: {
                     [name: string]: unknown;

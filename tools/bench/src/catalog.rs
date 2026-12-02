@@ -82,6 +82,18 @@ pub struct Catalog {
     /// Issues whose audience lists people, one of them a team member (AUT-063): the issue, its
     /// project and a team member who may edit it.
     pub audience_issues: Vec<(i64, i32, i64)>,
+    /// Projects whose attached script rule runs on every change (step 2.3 §9's `rule script`
+    /// variant), and the open issues of the rest — where the plain change line measures sets
+    /// attached but no rules enabled.
+    pub script_projects: Vec<i32>,
+    /// The open issues of the script-rule projects and of the rest, split once at load.
+    pub script_issues: Vec<(i64, i32)>,
+    pub plain_issues: Vec<(i64, i32)>,
+    /// Projects whose attached machine governs the state field (§9's `rule machine` variant),
+    /// their open issues, and each one's target value — the state the variant writes.
+    pub machine_projects: Vec<i32>,
+    pub machine_issues: Vec<(i64, i32)>,
+    pub machine_target: HashMap<i32, i64>,
     /// Open and resolved state values of each project's state field.
     pub project_states: HashMap<i32, (Vec<i64>, Vec<i64>)>,
     /// People in the most project teams: who looks at lists across projects.
@@ -191,7 +203,7 @@ impl Catalog {
         )
         .fetch_all(&mut *conn)
         .await?;
-        let projects = sizes.iter().map(|s| s.0).collect();
+        let projects: Vec<i32> = sizes.iter().map(|s| s.0).collect();
         let project_sizes = sizes.iter().copied().collect();
         let project_weights = Weighted::new(sizes.iter().map(|s| s.1 as f64));
 
@@ -433,6 +445,27 @@ impl Catalog {
             }
         }
 
+        // Step 2.3 §9: seed the `rule script` set, then the `rule machine` one, before the
+        // answer is built; the plain change line keeps the projects of neither.
+        let (script_projects, script_disabled, take) = script_rule(conn, &projects).await?;
+        let (machine_projects, machine_issues, machine_target) =
+            machine_rule(conn, i64::from(state), &projects, &open_issues, 2 * take).await?;
+        let ruled: Vec<i32> = script_projects
+            .iter()
+            .chain(script_disabled.iter())
+            .chain(machine_projects.iter())
+            .copied()
+            .collect();
+        let plain_issues = open_issues
+            .iter()
+            .copied()
+            .filter(|(_, project)| !ruled.contains(project))
+            .collect::<Vec<(i64, i32)>>();
+        let script_issues = open_issues
+            .iter()
+            .copied()
+            .filter(|(_, project)| script_projects.contains(project))
+            .collect::<Vec<(i64, i32)>>();
         Ok(Self {
             teams,
             busy_members,
@@ -469,6 +502,12 @@ impl Catalog {
             board_columns: board_columns.into_iter().collect(),
             open_cards: open_cards.into_iter().collect(),
             open_issues,
+            script_projects,
+            script_issues,
+            plain_issues,
+            machine_projects,
+            machine_issues,
+            machine_target,
             project_priorities,
             rule_projects,
             chains,
@@ -574,8 +613,34 @@ impl Catalog {
 
     /// An issue without an audience and a member of its project's team who looks at it.
     pub fn issue_and_member(&self, rng: &mut Rng) -> (i64, i32, i64) {
+        self.pick_issue_and_member(&self.open_issues, rng)
+    }
+
+    /// The same over the projects without an enabled script rule: the plain change line.
+    pub fn plain_issue_and_member(&self, rng: &mut Rng) -> (i64, i32, i64) {
+        // A dataset too small to spare a plain project falls back to every open issue.
+        let plain = if self.plain_issues.is_empty() {
+            &self.open_issues
+        } else {
+            &self.plain_issues
+        };
+        self.pick_issue_and_member(plain, rng)
+    }
+
+    /// The same over the script-rule projects: the `rule script` variant.
+    pub fn script_issue_and_member(&self, rng: &mut Rng) -> (i64, i32, i64) {
+        self.pick_issue_and_member(&self.script_issues, rng)
+    }
+
+    /// An open issue of a machine-governed project and a member of its team (§9's
+    /// `rule machine` variant).
+    pub fn machine_issue_and_member(&self, rng: &mut Rng) -> (i64, i32, i64) {
+        self.pick_issue_and_member(&self.machine_issues, rng)
+    }
+
+    fn pick_issue_and_member(&self, issues: &[(i64, i32)], rng: &mut Rng) -> (i64, i32, i64) {
         for _ in 0..20 {
-            let (issue, project) = Self::pick(&self.open_issues, rng);
+            let (issue, project) = Self::pick(issues, rng);
             if self
                 .teams
                 .get(&project)
@@ -597,4 +662,237 @@ impl Catalog {
         let span = ranks.end.min(VOCABULARY).saturating_sub(ranks.start);
         self.vocabulary.at(ranks.start + rng.index(span))
     }
+}
+
+/// Seeds the `rule script` variant's set (step 2.3 §9) and splits the open issues: one
+/// on-change script rule, attached enabled in the twenty busiest projects — the same twenty the
+/// 1.9 rule rows run in — and attached disabled in the next twenty, so a plain change there
+/// still walks the attached-set reads with nothing to run. Idempotent by machine name, so a kept
+/// dataset seeds nothing new.
+async fn script_rule(
+    conn: &mut PgConnection,
+    projects: &[i32],
+) -> anyhow::Result<(Vec<i32>, Vec<i32>, usize)> {
+    // A quarter of the projects each way at most, so even the small test dataset keeps plain
+    // projects for the change line; twenty is the ceiling of the real one.
+    let take = (projects.len() / 4).clamp(1, 20);
+    let enabled: Vec<i32> = projects.iter().copied().take(take).collect();
+    let disabled: Vec<i32> = projects.iter().copied().skip(take).take(take).collect();
+    let user: i64 = sqlx::query_scalar("select min(id) from users")
+        .fetch_one(&mut *conn)
+        .await?;
+    let set = match sqlx::query_scalar::<_, i64>(
+        "select id from rule_sets where machine_name = 'bench-script-rule'",
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    {
+        Some(set) => set,
+        None => {
+            let set = sqlx::query_scalar(
+                "insert into rule_sets (machine_name, title, built_in, auto_attach, settings_decl,
+                                        created_by, updated_by)
+                 values ('bench-script-rule', 'Bench change rule', false, false, '[]'::jsonb,
+                         $1, $1)
+                 returning id",
+            )
+            .bind(user)
+            .fetch_one(&mut *conn)
+            .await?;
+            sqlx::query(
+                "insert into rule_modules (rule_set_id, name, kind, text, updated_by)
+                 values ($1, 'watch', 'on-change', $2, $3)",
+            )
+            .bind(set)
+            .bind(
+                "import { onChange } from 'prostor';\nexport default onChange({\n                   title: 'Watches the change',\n  run(ctx) {\n    ctx.issue.get('Priority');\n                     ctx.was('Priority');\n    ctx.becomes('Priority');\n  },\n});\n",
+            )
+            .bind(user)
+            .execute(&mut *conn)
+            .await?;
+            set
+        }
+    };
+    for (projects, on) in [(&enabled, true), (&disabled, false)] {
+        for project in projects {
+            sqlx::query(
+                "insert into rule_set_projects (rule_set_id, project_id, attached_by)
+                 values ($1, $2, $3) on conflict do nothing",
+            )
+            .bind(set)
+            .bind(i64::from(*project))
+            .bind(user)
+            .execute(&mut *conn)
+            .await?;
+            sqlx::query(
+                "insert into rule_module_projects (project_id, module_id, enabled)
+                 select $2, id, $3 from rule_modules where rule_set_id = $1
+                 on conflict (project_id, module_id) do update set enabled = excluded.enabled",
+            )
+            .bind(set)
+            .bind(i64::from(*project))
+            .bind(on)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok((enabled, disabled, take))
+}
+
+/// Seeds the `rule machine` variant's set (step 2.3 §9) and splits the live issues. The
+/// project after the script rule's two slices gives the machine its words — its own state
+/// set's names, in rank order — and the machine goes to the first `take` projects there whose
+/// sets carry the same names: a dataset holds projects of several kinds, each with its own
+/// set, and a machine speaking one kind's names would refuse every state write in a project of
+/// another. The machine declares every transition of the set, hooks empty: nothing is refused,
+/// every state write in these projects goes the governed way — the gate, the note, the hooks'
+/// sandbox visit, the timers' re-arm — and the write lands again on the next run. Idempotent by
+/// machine name; the module text follows the names it was last built from.
+async fn machine_rule(
+    conn: &mut PgConnection,
+    state: i64,
+    projects: &[i32],
+    open_issues: &[(i64, i32)],
+    skip: usize,
+) -> anyhow::Result<(Vec<i32>, Vec<(i64, i32)>, HashMap<i32, i64>)> {
+    async fn state_values(
+        conn: &mut PgConnection,
+        state: i64,
+        project: i32,
+    ) -> anyhow::Result<Vec<(String, i64)>> {
+        Ok(sqlx::query_as::<_, (String, i64)>(
+            "select v.name, v.id from project_fields pf
+             join field_values v on v.set_id = pf.set_id
+             where pf.field_id = $1 and pf.project_id = $2 order by v.rank",
+        )
+        .bind(state)
+        .bind(i64::from(project))
+        .fetch_all(conn)
+        .await?)
+    }
+
+    let take = (projects.len() / 4).clamp(1, 20);
+    let rest = &projects[skip.min(projects.len())..];
+    anyhow::ensure!(
+        !rest.is_empty(),
+        "no project is left for the machine slice after {skip}"
+    );
+    let model = state_values(conn, state, rest[0]).await?;
+    anyhow::ensure!(model.len() >= 2, "a state set carries at least two values");
+    let quote = |text: &str| serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_owned());
+    let every = model
+        .iter()
+        .map(|(name, _)| quote(name))
+        .collect::<Vec<String>>()
+        .join(", ");
+    let mut source = String::from(
+        "import { stateMachine } from 'prostor';\nexport default stateMachine({\n  \
+         title: 'Governed states',\n  field: 'State',\n  states: [\n",
+    );
+    for (at, (name, _)) in model.iter().enumerate() {
+        source.push_str(&format!(
+            "    {{ name: {}, initial: {}, enter(ctx) {{}}, exit(ctx) {{}} }},\n",
+            quote(name),
+            at == 0
+        ));
+    }
+    source.push_str("  ],\n  transitions: [\n");
+    for (at, (name, _)) in model.iter().enumerate() {
+        source.push_str(&format!(
+            "    {{ name: 'go-{at}', from: [{every}], to: {}, run(ctx) {{}} }},\n",
+            quote(name)
+        ));
+    }
+    source.push_str("  ],\n});\n");
+
+    let user: i64 = sqlx::query_scalar("select min(id) from users")
+        .fetch_one(&mut *conn)
+        .await?;
+    let set =
+        match sqlx::query_scalar::<_, i64>(
+            "select id from rule_sets where machine_name = 'bench-machine-rule'",
+        )
+        .fetch_optional(&mut *conn)
+        .await?
+        {
+            Some(set) => set,
+            None => sqlx::query_scalar(
+                "insert into rule_sets (machine_name, title, built_in, auto_attach, settings_decl,
+                                        created_by, updated_by)
+                 values ('bench-machine-rule', 'Bench state machine', false, false, '[]'::jsonb,
+                         $1, $1)
+                 returning id",
+            )
+            .bind(user)
+            .fetch_one(&mut *conn)
+            .await?,
+        };
+    sqlx::query(
+        "insert into rule_modules (rule_set_id, name, kind, text, updated_by)
+         values ($1, 'govern', 'state-machine', $2, $3)
+         on conflict do nothing",
+    )
+    .bind(set)
+    .bind(&source)
+    .bind(user)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "update rule_modules set text = $2, updated_by = $3
+         where rule_set_id = $1 and name = 'govern' and text <> $2",
+    )
+    .bind(set)
+    .bind(&source)
+    .bind(user)
+    .execute(&mut *conn)
+    .await?;
+
+    let model_names = model
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect::<Vec<&str>>();
+    let mut enabled: Vec<i32> = Vec::new();
+    let mut machine_target: HashMap<i32, i64> = HashMap::new();
+    for &project in rest {
+        if enabled.len() == take {
+            break;
+        }
+        let own = state_values(conn, state, project).await?;
+        let same = own.len() == model.len()
+            && own
+                .iter()
+                .zip(&model_names)
+                .all(|((name, _), expected)| name == expected);
+        if !same {
+            continue;
+        }
+        sqlx::query(
+            "insert into rule_set_projects (rule_set_id, project_id, attached_by)
+             values ($1, $2, $3) on conflict do nothing",
+        )
+        .bind(set)
+        .bind(i64::from(project))
+        .bind(user)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "insert into rule_module_projects (project_id, module_id, enabled)
+             select $2, id, true from rule_modules where rule_set_id = $1
+             on conflict (project_id, module_id) do update set enabled = excluded.enabled",
+        )
+        .bind(set)
+        .bind(i64::from(project))
+        .execute(&mut *conn)
+        .await?;
+        // Where the write goes: the second value by rank — a change from the first, where a
+        // new issue starts.
+        machine_target.insert(project, own[1].1);
+        enabled.push(project);
+    }
+    let issues = open_issues
+        .iter()
+        .copied()
+        .filter(|(_, project)| enabled.contains(project))
+        .collect::<Vec<(i64, i32)>>();
+    Ok((enabled, issues, machine_target))
 }

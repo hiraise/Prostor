@@ -5,6 +5,7 @@
 pub mod access;
 pub mod assist;
 pub mod attachments;
+pub mod automation;
 
 pub mod account;
 pub mod auth;
@@ -42,6 +43,7 @@ pub mod setup;
 pub mod tags;
 pub mod teams;
 pub mod text;
+pub mod time;
 pub mod tokens;
 pub mod uploads;
 pub mod users;

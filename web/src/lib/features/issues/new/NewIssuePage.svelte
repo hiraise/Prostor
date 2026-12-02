@@ -2,7 +2,8 @@
   import { brand } from '#lib/i18n/messages/brand.ts';
   // The new-issue page (phones, and «Открыть на всю страницу»): the same form as the dialog. The
   // address names the draft once it exists, so a reload continues it; leaving the page closes the
-  // form as the dialog's × does (ISS-010).
+  // form as the dialog's × does (ISS-010). With `stay` (a board's cell) «Создать» goes back to the
+  // board instead of opening the new issue.
   import { goto } from '$app/navigation';
   import { onDestroy, onMount } from 'svelte';
 
@@ -29,9 +30,11 @@
     parent?: number;
     /** Starts an issue linked so (ISS-009). */
     link?: NewIssueLink;
+    /** «Создать» goes back to the board this page opened from instead of opening the new issue. */
+    stay?: boolean;
   }
 
-  let { draft, project, parent, link }: Props = $props();
+  let { draft, project, parent, link, stay = false }: Props = $props();
 
   const session = new DraftSession();
   let nowhere = $state(false);
@@ -61,13 +64,20 @@
     if (!finished) endDraft(session).catch(showError);
   });
 
-  function finish(created?: Issue, left?: ProjectRef): void {
+  function finish(created?: Issue, left?: ProjectRef, open = true): void {
     finished = true;
     // The hrefs are resolved by issueHref and projectIssuesHref.
     /* eslint-disable svelte/no-navigation-without-resolve */
-    if (created) void goto(issueHref(created));
-    else if (left) void goto(projectIssuesHref(left));
-    else void goto(resolve('/(app)/issues'));
+    if (created && !open && history.length > 1) {
+      // «Создать» from a board's cell (`stay`): back to the board, the entry before this page.
+      history.back();
+    } else if (created) {
+      void goto(issueHref(created));
+    } else if (left) {
+      void goto(projectIssuesHref(left));
+    } else {
+      void goto(resolve('/(app)/issues'));
+    }
     /* eslint-enable svelte/no-navigation-without-resolve */
   }
 </script>
@@ -79,7 +89,7 @@
   {#if nowhere}
     <EmptyState title={m.noCreatableProjects()} level={2} />
   {:else if session.issue}
-    <NewIssueForm {session} first={project} onfinish={finish} />
+    <NewIssueForm {session} first={project} {stay} onfinish={finish} />
   {:else}
     <Spinner />
   {/if}

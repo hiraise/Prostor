@@ -182,6 +182,9 @@ fn catalog() -> Catalog {
             sprint(80, 802, "Old", None, true),
             sprint(81, 810, "Sprint 1", None, false),
         ],
+        tracking: Vec::new(),
+        time_attributes: Vec::new(),
+        time_values: Vec::new(),
     }
 }
 
@@ -241,6 +244,7 @@ fn ctx() -> Ctx {
         private_readable: Projects::Only(vec![WEB]),
         scope: vec![],
         hide_resolved: false,
+        schedule: crate::duration::Schedule::default(),
     }
 }
 

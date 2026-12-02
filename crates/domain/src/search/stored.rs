@@ -40,6 +40,8 @@ pub struct Refs {
     pub issues: Vec<IssueId>,
     pub boards: Vec<BoardId>,
     pub sprints: Vec<SprintId>,
+    pub time_attributes: Vec<i64>,
+    pub time_values: Vec<i64>,
 }
 
 /// The current names of what a stored query names; a missing entry means the target is gone (or
@@ -58,6 +60,9 @@ pub struct Names {
     pub boards: HashMap<BoardId, String>,
     /// Sprints of those boards.
     pub sprints: HashMap<SprintId, String>,
+    /// Entry attributes and their values (step 2.4 plan §10).
+    pub time_attributes: HashMap<i64, String>,
+    pub time_values: HashMap<i64, String>,
 }
 
 impl Stored {
@@ -87,6 +92,8 @@ impl Stored {
                 Binding::Issue(id) => r.issues.push(*id),
                 Binding::Board(id) | Binding::CurrentSprint(Some(id)) => r.boards.push(*id),
                 Binding::Sprint(id) => r.sprints.push(*id),
+                Binding::TimeAttribute(id) => r.time_attributes.push(*id),
+                Binding::TimeValue(id) => r.time_values.push(*id),
                 Binding::Attribute(_)
                 | Binding::Keyword(_)
                 | Binding::Literal(_)
@@ -104,6 +111,8 @@ impl Stored {
             &mut r.issues,
             &mut r.boards,
             &mut r.sprints,
+            &mut r.time_attributes,
+            &mut r.time_values,
         ] {
             list.sort_unstable();
             list.dedup();
@@ -166,6 +175,7 @@ fn atom_spans(query: &Query) -> Vec<Span> {
                         ItemKind::Range(from, to) => {
                             out.extend([from, to].into_iter().flatten().map(|a| a.span));
                         }
+                        ItemKind::Group(inner) => expr(inner, out),
                     }
                 }
             }
@@ -203,6 +213,7 @@ impl Renamer<'_> {
                                 self.atom(atom, Role::Value);
                             }
                         }
+                        ItemKind::Group(inner) => self.expr(inner),
                     }
                 }
             }
@@ -228,6 +239,8 @@ impl Renamer<'_> {
             Binding::Issue(id) => n.issues.get(id),
             Binding::Board(id) | Binding::CurrentSprint(Some(id)) => n.boards.get(id),
             Binding::Sprint(id) => n.sprints.get(id),
+            Binding::TimeAttribute(id) => n.time_attributes.get(id),
+            Binding::TimeValue(id) => n.time_values.get(id),
         })
     }
 

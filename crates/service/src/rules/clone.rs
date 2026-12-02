@@ -49,6 +49,15 @@ pub async fn clone_issue(
         &mut tx, &mut batch, &mut ctx, actor, origin, &source, &project,
     )
     .await?;
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     let done = issue_use::get(pool, actor, id).await?;
@@ -217,8 +226,18 @@ async fn copy(
         },
     )
     .await?;
+    // A field computed from the time entries starts at zero: the copy has no entries
+    // (TIME-014).
     for (field, value) in &held {
-        if let Some(f) = fields.get(*field) {
+        if let Some(f) = fields.get(*field)
+            && !crate::time::tracking::is_computed(
+                tx,
+                project.id,
+                *field,
+                f.field.builtin.as_deref(),
+            )
+            .await?
+        {
             values::store(tx, id, *field, f.kind.kind, Some(value)).await?;
         }
     }

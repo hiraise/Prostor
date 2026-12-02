@@ -45,6 +45,7 @@ tempfile.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
 tokio-tungstenite.workspace = true
+zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true

@@ -1,6 +1,8 @@
 <script lang="ts">
   // Deleting an issue (ISS-028): a confirmation that names it; afterwards the project's issues
-  // with a toast. Problems are said inside the dialog.
+  // with a toast — unless the page is embedded in something else (the board's popup), which
+  // handles what follows through `ondeleted` and stays where it is (owner, 2026-12-02). Problems
+  // are said inside the dialog.
   import { goto } from '$app/navigation';
 
   import type { Issue } from '#lib/api/schema.gen.ts';
@@ -15,7 +17,15 @@
   import { projectIssuesHref } from '../issues.ts';
   import * as m from '../messages.ts';
 
-  let { open = $bindable(false), issue }: { open?: boolean; issue: Issue } = $props();
+  interface Props {
+    open?: boolean;
+    issue: Issue;
+    /** The page is shown inside another one (the board's popup): it closes its view of the issue,
+     * and nobody leaves for the project's issues. */
+    ondeleted?: () => unknown;
+  }
+
+  let { open = $bindable(false), issue, ondeleted }: Props = $props();
 
   let busy = $state(false);
   let problem = $state<string | null>(null);
@@ -31,9 +41,14 @@
       await deleteIssue(id);
       open = false;
       toasts.show({ tone: 'success', message: m.deleted({ id: shown }) });
-      // projectIssuesHref resolves the address.
-      // eslint-disable-next-line svelte/no-navigation-without-resolve
-      await goto(projectIssuesHref(project), { replaceState: true });
+      if (ondeleted) {
+        // The view closes first: the issue leaves the store once nothing shows it.
+        await ondeleted();
+      } else {
+        // projectIssuesHref resolves the address.
+        // eslint-disable-next-line svelte/no-navigation-without-resolve
+        await goto(projectIssuesHref(project), { replaceState: true });
+      }
       forgetIssue(id);
     } catch (error) {
       problem = refusalText(error);

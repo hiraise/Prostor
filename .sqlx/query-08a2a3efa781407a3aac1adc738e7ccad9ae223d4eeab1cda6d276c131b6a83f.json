@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select issue_id from time_entries where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entries",
+            "name": "issue_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "08a2a3efa781407a3aac1adc738e7ccad9ae223d4eeab1cda6d276c131b6a83f"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update time_attributes set version = version + 1 where id = any($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7735c6182da2cc7389bb8e25b8f60ec93ba49ff183b8bd1591f840e64c8eb356"
+}

@@ -69,6 +69,24 @@ pub async fn insert(
     .await
 }
 
+/// Every comment of an issue, oldest first, deleted ones included: what a rule's snapshot reads
+/// (§4.3) — trusted rules see them all.
+pub async fn of_issue(
+    db: impl sqlx::PgExecutor<'_>,
+    issue: IssueId,
+) -> Result<Vec<Comment>, sqlx::Error> {
+    sqlx::query_as!(
+        Comment,
+        "select id, issue_id, author_id, text, html, mentioned_users, issue_tokens, file_names,
+                render_version, created_at, updated_at, updated_by, audience_users,
+                audience_groups, deleted_at, deleted_by, version
+         from comments where issue_id = $1 order by id",
+        issue
+    )
+    .fetch_all(db)
+    .await
+}
+
 /// Whether the person has commented on the issue at all — deleted comments count, the first one
 /// stays the first. The auto-watch of a first comment asks (ISS-030).
 pub async fn authored(

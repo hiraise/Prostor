@@ -19,7 +19,7 @@ const cases = JSON.parse(
 ) as Cases;
 
 function schedule(day?: number): WorkSchedule {
-  return { day_minutes: day ?? 480, week_days: 5 };
+  return { day_minutes: day ?? 480, week_days: 5, days: [1, 2, 3, 4, 5], week_start: 1 };
 }
 
 describe('durations', () => {

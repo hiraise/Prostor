@@ -42,13 +42,31 @@ pub mod tab;
 pub const MAX_DEPTH: usize = 20;
 pub const MAX_WRITES: usize = 100;
 
+/// Who said a message: one of the built-in behaviors, or a set's script rule (2.3a-3) — the
+/// answer and the web toast key off the same identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaidBy {
+    Rule(Rule),
+    Script { set: String, module: String },
+}
+
+impl SaidBy {
+    /// The stable key the API carries and the web i18n keys off.
+    pub fn key(&self) -> String {
+        match self {
+            SaidBy::Rule(rule) => rule.key().to_owned(),
+            SaidBy::Script { set, module } => format!("{set}.{module}"),
+        }
+    }
+}
+
 /// What a behavior tells the actor (§3.11): rides the answer of the use case that fired, and the
 /// web turns each into a toast. Codes and params belong to the behaviors; texts live in the web
 /// i18n only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
-    pub rule: Rule,
-    pub code: &'static str,
+    pub by: SaidBy,
+    pub code: String,
     pub params: BTreeMap<String, String>,
 }
 
@@ -98,6 +116,9 @@ pub struct Ctx<'a> {
     sets: HashMap<i64, Arc<Vec<value_sets::Value>>>,
     /// The built-in duplicate link type, read once (D-034: present and locked, always).
     duplicate_type: Option<i64>,
+    /// The transaction's change journal (§6.1, AUT-033): what the use case and these behaviors
+    /// changed, per issue — the automation engine of 2.3a-3 runs over it at the end.
+    pub journal: crate::automation::Journal,
     /// The parents one walk is re-entering the engine for (D-049's batched writes): their own
     /// resolution events would make the walk climb a chain it has just written. Set only for
     /// the re-entries themselves, empty before and after.
@@ -127,6 +148,7 @@ impl<'a> Ctx<'a> {
             held: HashMap::new(),
             sets: HashMap::new(),
             duplicate_type: None,
+            journal: crate::automation::Journal::new(),
             just_walked: Vec::new(),
             language_read: false,
         }
@@ -248,8 +270,8 @@ impl<'a> Ctx<'a> {
         params: &[(&'static str, String)],
     ) {
         self.messages.push(Message {
-            rule,
-            code,
+            by: SaidBy::Rule(rule),
+            code: code.to_owned(),
             params: params
                 .iter()
                 .map(|(key, value)| ((*key).to_owned(), value.clone()))
@@ -419,6 +441,19 @@ pub async fn write(
     if new.is_none() && !field.attached.can_be_empty {
         return Ok(Vec::new());
     }
+    // The spent field of a project that tracks time is the sum of its entries, never a
+    // behavior's write (TIME-039): skipped like any other write it may not make.
+    if field.kind.kind == FieldKind::Duration
+        && crate::time::tracking::is_computed(
+            conn,
+            issue.project_id,
+            field.id(),
+            field.field.builtin.as_deref(),
+        )
+        .await?
+    {
+        return Ok(Vec::new());
+    }
     // PRJ-062: rule writes never touch issues of archived projects — the archive is read-only
     // (D-027). A guard in `write`, so no behavior can work around it.
     if ctx
@@ -469,11 +504,20 @@ pub async fn write(
 pub async fn finish(
     conn: &mut PgConnection,
     batch: &mut Batch,
-    ctx: &Ctx<'_>,
+    ctx: &mut Ctx<'_>,
     issue: &Issue,
     records: &[Record],
 ) -> Result<(), Error> {
-    finish_change(conn, batch, issue, ctx.author(), records, &[]).await
+    finish_change(
+        conn,
+        batch,
+        issue,
+        ctx.author(),
+        records,
+        &[],
+        &mut ctx.journal,
+    )
+    .await
 }
 
 /// [`finish`] without notification events: a publication's rule records ride its one `created`
@@ -481,11 +525,12 @@ pub async fn finish(
 pub(crate) async fn finish_quiet(
     conn: &mut PgConnection,
     batch: &mut Batch,
-    ctx: &Ctx<'_>,
+    ctx: &mut Ctx<'_>,
     issue: &Issue,
     records: &[Record],
 ) -> Result<(), Error> {
-    crate::issues::finish_change_quiet(conn, batch, issue, ctx.author(), records).await
+    crate::issues::finish_change_quiet(conn, batch, issue, ctx.author(), records, &mut ctx.journal)
+        .await
 }
 
 /// The project's field a rule looks up (§3.4): by built-in key first — the whole list, before

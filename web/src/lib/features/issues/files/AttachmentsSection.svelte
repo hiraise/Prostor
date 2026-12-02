@@ -159,6 +159,7 @@
                 <span class="name" title={file.name}>{file.name}</span>
                 <AttachmentMenu
                   {file}
+                  {issue}
                   onaction={(kind: FileAction['kind']) => (action = { kind, file })}
                 />
               </div>

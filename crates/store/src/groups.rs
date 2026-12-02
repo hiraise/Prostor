@@ -36,6 +36,16 @@ pub struct Listed {
 /// Unique constraint on names; a violation names it.
 pub const NAME_KEY: &str = "groups_name_key";
 
+/// A group by its exact name (§4.3): what a rule's audience words resolve to.
+pub async fn find_by_name(
+    conn: &mut PgConnection,
+    name: &str,
+) -> Result<Option<GroupId>, sqlx::Error> {
+    sqlx::query_scalar!("select id from groups where name = $1", name)
+        .fetch_optional(conn)
+        .await
+}
+
 pub async fn insert(
     conn: &mut PgConnection,
     name: &str,
@@ -144,7 +154,7 @@ pub async fn list(
                       then (select count(*) from users where deleted_at is null)
                     when g.builtin = 'all_members' then (select count(*) from users
                                                          where deleted_at is null
-                                                           and builtin is distinct from 'guest')
+                                                           and builtin not in ('guest', 'automation'))
                     when g.team_of is not null then team_size(g.id)
                     else (select count(*) from group_members m where m.group_id = g.id)
                   end as "members!"
@@ -200,7 +210,7 @@ pub async fn member_counts(
                       then (select count(*) from users where deleted_at is null)
                     when g.builtin = 'all_members' then (select count(*) from users
                                                          where deleted_at is null
-                                                           and builtin is distinct from 'guest')
+                                                           and builtin not in ('guest', 'automation'))
                     when g.team_of is not null then team_size(g.id)
                     else (select count(*) from group_members m where m.group_id = g.id)
                   end as "members!"
@@ -356,6 +366,8 @@ pub async fn of_user(
              select id from groups where builtin = 'everyone'
              union all
              select id from groups where builtin = 'all_members' and not $2
+               and not exists (select 1 from users a
+                               where a.id = $1 and a.builtin = 'automation')
            )
            select id as "id!" from mine
            union
@@ -374,8 +386,9 @@ pub async fn of_users(
 ) -> Result<Vec<(UserId, GroupId)>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"with people as (
-             select id, builtin is not distinct from 'guest' as guest from users
-             where id = any($1)
+             select id, builtin is not distinct from 'guest' as guest,
+                    builtin is not distinct from 'automation' as automation
+             from users where id = any($1)
            ),
            mine as (
              select m.user_id, m.group_id as id from group_members m where m.user_id = any($1)
@@ -383,7 +396,7 @@ pub async fn of_users(
              select p.id, g.id from people p cross join groups g where g.builtin = 'everyone'
              union all
              select p.id, g.id from people p cross join groups g
-             where g.builtin = 'all_members' and not p.guest
+             where g.builtin = 'all_members' and not p.guest and not p.automation
            )
            select user_id as "user!", id as "group!" from mine
            union
@@ -430,7 +443,8 @@ pub async fn builtin_members(
 ) -> Result<Vec<UserId>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"select id from users
-           where deleted_at is null and ($1 or builtin is distinct from 'guest')
+           where deleted_at is null and builtin is distinct from 'automation'
+             and ($1 or builtin is distinct from 'guest')
              and (strpos(lower(full_name), lower($2)) > 0 or strpos(lower(username), lower($2)) > 0)
              and (lower(full_name), id) > (lower($3), $4)
            order by lower(full_name), id

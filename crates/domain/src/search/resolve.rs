@@ -10,7 +10,7 @@ use prostor_query::{
 
 use super::catalog::{BoardEntry, FieldEntry, People, ProjectEntry, projects_named};
 use super::dates::{self, Period};
-use super::filter::{Bound, FieldRef, Filter, Range, Target};
+use super::filter::{Bound, EntryCond, EntryOf, FieldRef, Filter, Range, Target};
 use super::{Binding, Catalog, Ctx, Resolved, contains};
 use crate::duration::{self, Schedule};
 use crate::fields::{FieldKind, SetKind};
@@ -76,6 +76,7 @@ pub fn resolve(q: &Query, cat: &Catalog, ctx: &Ctx) -> Result<Resolved, Vec<Prob
     let mut r = R {
         cat,
         ctx,
+        schedule: ctx.schedule,
         problems: q.problems.clone(),
         bindings: Vec::new(),
         concerns: false,
@@ -83,6 +84,7 @@ pub fn resolve(q: &Query, cat: &Catalog, ctx: &Ctx) -> Result<Resolved, Vec<Prob
         text_terms: 0,
         ranked: Vec::new(),
         bare_id: None,
+        over_limit: false,
     };
     let mut filter = q.expr.as_ref().map_or(Filter::True, |e| r.expr(e));
     let sort = r.sort(q.sort.as_ref().map_or(&[][..], |s| &s.keys[..]));
@@ -152,6 +154,8 @@ fn span_of<T: Copy>(
         Bound::Open => None,
     };
     let range = match item {
+        // Only `entry` holds a group, and no range is read there.
+        ItemKind::Group(_) => return None,
         ItemKind::Range(from, to) => {
             let low = match from {
                 Some(a) => one(a)?.0,
@@ -192,6 +196,8 @@ fn span_of<T: Copy>(
 pub(super) struct R<'a> {
     pub(super) cat: &'a Catalog,
     pub(super) ctx: &'a Ctx,
+    /// The work schedule durations are read with; the context's.
+    pub(super) schedule: Schedule,
     pub(super) problems: Vec<Problem>,
     pub(super) bindings: Vec<(Span, Binding)>,
     concerns: bool,
@@ -202,6 +208,8 @@ pub(super) struct R<'a> {
     pub(super) ranked: Vec<(super::TextScope, super::TextTerm)>,
     /// The issue a bare ID names.
     pub(super) bare_id: Option<crate::IssueId>,
+    /// The last [`Self::term_kind`] went past [`super::TEXT_TERMS_MAX`].
+    pub(super) over_limit: bool,
 }
 
 /// What a value of a people attribute means.
@@ -350,7 +358,7 @@ impl R<'_> {
         }
         self.items(c, |r, item| match &item.kind {
             ItemKind::Value(atom) => each(r, atom),
-            ItemKind::Range(..) => {
+            ItemKind::Range(..) | ItemKind::Group(_) => {
                 r.problem(ProblemCode::WrongOperator, item.span);
                 Filter::True
             }
@@ -425,6 +433,27 @@ impl R<'_> {
                     }
                 },
             }),
+            "entry" => self.entries(c),
+            "overrun" => self.values(c, |r, atom| match strong_keyword(atom) {
+                Some(key @ ("any" | "none")) => {
+                    let filter = Filter::Overrun {
+                        hidden: r.overrun_hidden(),
+                    };
+                    r.keyword(
+                        atom,
+                        key,
+                        if key == "any" {
+                            filter
+                        } else {
+                            Filter::not(filter)
+                        },
+                    )
+                }
+                _ => {
+                    r.problem(ProblemCode::UnknownValue, atom.span);
+                    Filter::True
+                }
+            }),
             "linked" => self.linked(None, c),
             "links" | "comments" | "attachments" | "description" => {
                 let has = match key {
@@ -498,6 +527,264 @@ impl R<'_> {
                 Filter::True
             }
         }
+    }
+
+    /// The projects in scope where `перерасход` would compare a field the viewer does not
+    /// read (FLD-062): one of its two fields is private there.
+    fn overrun_hidden(&self) -> Vec<ProjectId> {
+        let mut hidden: Vec<ProjectId> = self
+            .cat
+            .tracking
+            .iter()
+            .filter(|t| self.ctx.scope.contains(&t.project))
+            .flat_map(|t| [t.estimation, t.spent].into_iter().flatten())
+            .filter_map(|id| self.cat.fields.iter().find(|f| f.id == id))
+            .flat_map(|f| self.field_ref(f).hidden)
+            .collect();
+        hidden.sort_unstable();
+        hidden.dedup();
+        hidden
+    }
+
+    /// `запись: есть | нет`, or the group `запись (…)`: one entry that meets every condition.
+    fn entries(&mut self, c: &Condition) -> Filter {
+        if c.op != Op::Is {
+            self.problem(ProblemCode::WrongOperator, c.span);
+            return Filter::True;
+        }
+        self.items(c, |r, item| match &item.kind {
+            ItemKind::Group(inner) => r.entry_group(inner),
+            ItemKind::Value(atom) => match strong_keyword(atom) {
+                Some(key @ ("any" | "none")) => {
+                    r.keyword(atom, key, Filter::HasEntries(key == "any"))
+                }
+                _ => {
+                    r.problem(ProblemCode::UnknownValue, atom.span);
+                    Filter::True
+                }
+            },
+            ItemKind::Range(..) => {
+                r.problem(ProblemCode::WrongOperator, item.span);
+                Filter::True
+            }
+        })
+    }
+
+    /// The conditions of `запись (…)`, met by one entry. A refused group is `True`, as every
+    /// refused part is: the query does not run.
+    fn entry_group(&mut self, inner: &Expr) -> Filter {
+        let mut conds = Vec::new();
+        if !self.entry_conds(inner, &mut conds) {
+            return Filter::True;
+        }
+        Filter::Entry(conds)
+    }
+
+    /// The conditions under `and` only; `false` once one is refused.
+    fn entry_conds(&mut self, expr: &Expr, out: &mut Vec<EntryCond>) -> bool {
+        match expr {
+            Expr::And(list) => list.iter().all(|e| self.entry_conds(e, out)),
+            Expr::Or(_) => {
+                self.problem(ProblemCode::EntryGroupOp, expr.span());
+                false
+            }
+            Expr::Not(_, op) => {
+                self.problem(ProblemCode::EntryGroupOp, *op);
+                false
+            }
+            Expr::Error(_) => true,
+            Expr::Text(atom) => {
+                if let Some(term) = self.term_kind(atom) {
+                    self.bind(atom.span, Binding::Literal(atom.text.clone()));
+                    out.push(EntryCond::Text(vec![term]));
+                }
+                true
+            }
+            Expr::Cond(cond) => self.entry_cond(cond, out),
+        }
+    }
+
+    /// The values of a list inside a group: under `:` alone, none excluded
+    /// (`entry_group_op`).
+    fn entry_values<'c>(&mut self, c: &'c Condition) -> Option<Vec<&'c Atom>> {
+        if c.op != Op::Is {
+            self.problem(ProblemCode::WrongOperator, c.span);
+            return None;
+        }
+        let mut atoms = Vec::new();
+        for item in &c.items {
+            match &item.kind {
+                ItemKind::Value(atom) if !item.excluded => atoms.push(atom),
+                ItemKind::Value(_) => {
+                    self.problem(ProblemCode::EntryGroupOp, item.span);
+                    return None;
+                }
+                _ => {
+                    self.problem(ProblemCode::WrongOperator, item.span);
+                    return None;
+                }
+            }
+        }
+        Some(atoms)
+    }
+
+    /// The values of the entry attribute `attribute` that `atom` names; `None` reports
+    /// `unknown_value`.
+    fn time_values(&mut self, attribute: i64, atom: &Atom) -> Option<Vec<i64>> {
+        let found = self.cat.time_values_named(attribute, &atom.text);
+        if found.is_empty() {
+            self.problem(ProblemCode::UnknownValue, atom.span);
+            return None;
+        }
+        let ids: Vec<i64> = found.iter().map(|v| v.id).collect();
+        for id in &ids {
+            self.bind(atom.span, Binding::TimeValue(*id));
+        }
+        Some(ids)
+    }
+
+    /// A list on a single-valued property of an entry: `нет`, `есть`, or values through `each`.
+    fn entry_of(
+        &mut self,
+        c: &Condition,
+        mut each: impl FnMut(&mut Self, &Atom) -> Option<Vec<i64>>,
+    ) -> Option<EntryOf> {
+        let mut of = EntryOf::default();
+        for atom in self.entry_values(c)? {
+            if let Some(key @ ("none" | "any")) = strong_keyword(atom) {
+                self.bind(atom.span, Binding::Keyword(key.to_owned()));
+                if key == "none" {
+                    of.none = true;
+                } else {
+                    of.any = true;
+                }
+            } else {
+                of.ids.extend(each(self, atom)?);
+            }
+        }
+        Some(of)
+    }
+
+    /// One condition of a group: a name of the entry, or an attribute of the projects in scope.
+    fn entry_cond(&mut self, c: &Condition, out: &mut Vec<EntryCond>) -> bool {
+        let folded = fold(&c.name.text);
+        let key = (!c.name.quoted)
+            .then(|| words::entry_name(&folded))
+            .flatten()
+            .map(|w| w.key);
+        match key {
+            Some("reporter") => {
+                let Some(atoms) = self.entry_values(c) else {
+                    return false;
+                };
+                let mut ids = Vec::new();
+                for atom in atoms {
+                    match self.who(atom) {
+                        Some(Who::Users(found)) => ids.extend(found),
+                        // No entry is without an author: `нет` and `есть` ask nothing.
+                        Some(Who::None | Who::Any) => {}
+                        None => return false,
+                    }
+                }
+                if !ids.is_empty() {
+                    out.push(EntryCond::Author(ids));
+                }
+            }
+            Some("date") => return self.entry_date(c, out),
+            Some("type") => {
+                let work = self.cat.work_type().map(|w| w.id);
+                let Some(of) = self.entry_of(c, |r, atom| match work {
+                    Some(id) => r.time_values(id, atom),
+                    None => {
+                        r.problem(ProblemCode::UnknownValue, atom.span);
+                        None
+                    }
+                }) else {
+                    return false;
+                };
+                if !of.is_always() {
+                    out.push(EntryCond::Type(of));
+                }
+            }
+            Some("text") => {
+                let Some(atoms) = self.entry_values(c) else {
+                    return false;
+                };
+                let mut terms = Vec::new();
+                for atom in atoms {
+                    if strong_keyword(atom).is_some() {
+                        self.problem(ProblemCode::UnknownValue, atom.span);
+                        return false;
+                    }
+                    if let Some(term) = self.term_kind(atom) {
+                        self.bind(atom.span, Binding::Literal(atom.text.clone()));
+                        terms.push(term);
+                    }
+                }
+                if !terms.is_empty() {
+                    out.push(EntryCond::Text(terms));
+                }
+            }
+            _ => {
+                // An attribute of the projects in scope, by its name.
+                let found = self.cat.time_attributes_named(&folded);
+                let [attribute] = found[..] else {
+                    self.problem(ProblemCode::UnknownAttribute, c.name.span);
+                    return false;
+                };
+                let id = attribute.id;
+                self.bind(c.name.span, Binding::TimeAttribute(id));
+                let Some(of) = self.entry_of(c, |r, atom| r.time_values(id, atom)) else {
+                    return false;
+                };
+                if !of.is_always() {
+                    out.push(EntryCond::Attribute {
+                        attribute: id,
+                        values: of,
+                    });
+                }
+            }
+        }
+        true
+    }
+
+    /// `дата`: dates, date words, ranges and comparisons, as `created:` reads them — on the
+    /// author's calendar day.
+    fn entry_date(&mut self, c: &Condition, out: &mut Vec<EntryCond>) -> bool {
+        let op = c.op;
+        let mut ranges: Vec<Range<time::Date>> = Vec::new();
+        let mut restricts = false;
+        for item in &c.items {
+            if item.excluded {
+                self.problem(ProblemCode::EntryGroupOp, item.span);
+                return false;
+            }
+            if let ItemKind::Value(atom) = &item.kind
+                && let Some(key @ ("none" | "any")) = strong_keyword(atom)
+            {
+                if op != Op::Is {
+                    self.problem(ProblemCode::WrongOperator, item.span);
+                    return false;
+                }
+                // Every entry has a date: `нет` and `есть` ask nothing.
+                self.bind(atom.span, Binding::Keyword(key.to_owned()));
+                continue;
+            }
+            restricts = true;
+            match span_of(op, &item.kind, |atom| self.period(atom)) {
+                None => return false,
+                Some(None) => {}
+                Some(Some(range)) => {
+                    if let Some(range) = calendar(range) {
+                        ranges.push(range);
+                    }
+                }
+            }
+        }
+        if restricts {
+            out.push(EntryCond::Date(ranges));
+        }
+        true
     }
 
     /// `board: any` / `none`, and the same under `sprint:`: on a board the viewer can view.
@@ -799,7 +1086,7 @@ impl R<'_> {
     fn integer(&mut self, atom: &Atom, kind: FieldKind) -> Option<i64> {
         let text = atom.text.trim();
         let parsed = if kind == FieldKind::Duration {
-            duration::parse(text, Schedule::default()).ok()
+            duration::parse(text, self.schedule).ok()
         } else {
             text.parse::<i64>().ok()
         };
@@ -1091,6 +1378,7 @@ impl R<'_> {
         let atoms: Vec<&Atom> = match &item.kind {
             ItemKind::Value(atom) => vec![atom],
             ItemKind::Range(from, to) => from.iter().chain(to.iter()).collect(),
+            ItemKind::Group(_) => Vec::new(),
         };
         for atom in &atoms {
             let known = sets

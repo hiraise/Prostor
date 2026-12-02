@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select module_id, project_id, next_run_at, last_run_at, last_state from scheduled_runs where module_id = $1 and project_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "module_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "scheduled_runs",
+            "name": "module_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "scheduled_runs",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "next_run_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "scheduled_runs",
+            "name": "next_run_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_run_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "scheduled_runs",
+            "name": "last_run_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scheduled_runs",
+            "name": "last_state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "2e9c64c12e2f4cf376df7fd4aad70cfefcc0e4dd99aec3f14465e6d22de3d363"
+}

@@ -2,7 +2,9 @@
 
 use prostor_domain::fields::FieldKind;
 use prostor_domain::links::Side;
-use prostor_domain::search::{Bound, FieldRef, Filter, Range, Target, TextScope, TextTerm};
+use prostor_domain::search::{
+    Bound, EntryCond, EntryOf, FieldRef, Filter, Range, Target, TextScope, TextTerm,
+};
 use sqlx::{Encode, Postgres, QueryBuilder, Type};
 
 use crate::visibility::{Visibility, push_projects};
@@ -224,7 +226,225 @@ pub fn push_filter(qb: &mut QueryBuilder<Postgres>, filter: &Filter, vis: &Visib
             qb.push(")");
         }
         Filter::MentionedIn(id) => push_mentioned_in(qb, vis, *id),
+        Filter::HasEntries(any) => push_entry(qb, vis, |_| {}, !*any),
+        Filter::Overrun { hidden } => {
+            qb.push("(");
+            // Both fields are durations: rows of `issue_int_values`, in minutes.
+            qb.push(
+                "exists (select from project_time_tracking t
+                          join issue_int_values spent on spent.issue_id = i.id
+                               and spent.field_id = t.spent_field_id
+                          join issue_int_values est on est.issue_id = i.id
+                               and est.field_id = t.estimation_field_id
+                          where t.project_id = i.project_id and t.enabled
+                            and spent.value > est.value)",
+            );
+            if !hidden.is_empty() {
+                qb.push(" and i.project_id <> all(");
+                qb.push_bind(hidden.clone());
+                qb.push(")");
+            }
+            qb.push(")");
+        }
+        Filter::Entry(conds) => push_entry(qb, vis, |qb| push_entry_conds(qb, conds), false),
     }
+}
+
+/// A live entry of issue `i` that the viewer reads — `time.read` in the project, or one's own
+/// entry with `time.create` (`domain::time::rights::may_read`) — negated for `нет`. `more`
+/// adds conditions on the entry row `e`.
+fn push_entry(
+    qb: &mut QueryBuilder<Postgres>,
+    vis: &Visibility,
+    more: impl FnOnce(&mut QueryBuilder<Postgres>),
+    negate: bool,
+) {
+    if negate {
+        qb.push("not ");
+    }
+    qb.push(
+        "exists (select from time_entries e
+                 where e.issue_id = i.id and e.deleted_at is null and (",
+    );
+    push_projects(qb, "i.project_id", &vis.time_read);
+    qb.push(" or (e.author_id = ");
+    qb.push_bind(vis.me);
+    qb.push(" and ");
+    push_projects(qb, "i.project_id", &vis.time_create);
+    qb.push("))");
+    more(qb);
+    qb.push(")");
+}
+
+/// The conditions of a group on the entry row `e`, joined with `and`. The text terms and the
+/// named values first narrow the issues from the indexes of the entries (as [`push_text`], D-037).
+fn push_entry_conds(qb: &mut QueryBuilder<Postgres>, conds: &[EntryCond]) {
+    let text: Vec<&TextTerm> = conds
+        .iter()
+        .flat_map(|c| match c {
+            EntryCond::Text(terms) => terms.iter().collect(),
+            _ => Vec::new(),
+        })
+        .collect();
+    let types: Vec<i64> = conds
+        .iter()
+        .filter_map(|c| match c {
+            EntryCond::Type(of) => Some(&of.ids),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .collect();
+    let values: Vec<(i64, Vec<i64>)> = conds
+        .iter()
+        .filter_map(|c| match c {
+            EntryCond::Attribute { attribute, values } => {
+                (!values.ids.is_empty()).then(|| (*attribute, values.ids.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    if !text.is_empty() || !types.is_empty() || !values.is_empty() {
+        qb.push(" and i.id in (");
+        let mut union = false;
+        for term in &text {
+            if union {
+                qb.push(" union all ");
+            }
+            union = true;
+            qb.push(
+                "select e.issue_id from time_entries e
+                     where e.deleted_at is null and e.description_doc @@ ",
+            );
+            push_tsquery(qb, term);
+        }
+        if !types.is_empty() {
+            if union {
+                qb.push(" union all ");
+            }
+            union = true;
+            qb.push(
+                "select e.issue_id from time_entries e
+                     where e.deleted_at is null and e.type_id = any(",
+            );
+            qb.push_bind(types);
+            qb.push(")");
+        }
+        for (attribute, ids) in &values {
+            if union {
+                qb.push(" union all ");
+            }
+            union = true;
+            qb.push(
+                "select e.issue_id from time_entry_values ev
+                     join time_entries e on e.id = ev.entry_id
+                     where ev.attribute_id = ",
+            );
+            qb.push_bind(*attribute);
+            qb.push(" and ev.value_id = any(");
+            qb.push_bind(ids.clone());
+            qb.push(") and e.deleted_at is null");
+        }
+        qb.push(")");
+    }
+    for cond in conds {
+        qb.push(" and ");
+        match cond {
+            EntryCond::Author(users) => push_any(qb, "e.author_id", users),
+            EntryCond::Date(ranges) => {
+                qb.push("(");
+                if ranges.is_empty() {
+                    qb.push("false");
+                }
+                for (n, range) in ranges.iter().enumerate() {
+                    if n > 0 {
+                        qb.push(" or ");
+                    }
+                    qb.push("(true");
+                    push_range(qb, "e.date", range);
+                    qb.push(")");
+                }
+                qb.push(")");
+            }
+            EntryCond::Type(of) => push_entry_of(qb, "e.type_id", of),
+            EntryCond::Text(terms) => {
+                qb.push("(");
+                for (n, term) in terms.iter().enumerate() {
+                    if n > 0 {
+                        qb.push(" or ");
+                    }
+                    push_match(qb, "e.description_doc", "e.description", term);
+                }
+                qb.push(")");
+            }
+            EntryCond::Attribute { attribute, values } => {
+                push_entry_attribute(qb, *attribute, values);
+            }
+        }
+    }
+}
+
+/// `is null` for `нет`, `is not null` for `есть`, `= any` for the values.
+fn push_entry_of(qb: &mut QueryBuilder<Postgres>, column: &str, of: &EntryOf) {
+    qb.push("(");
+    if of.none {
+        qb.push(format!("{column} is null"));
+    }
+    if of.any {
+        if of.none {
+            qb.push(" or ");
+        }
+        qb.push(format!("{column} is not null"));
+    }
+    if !of.ids.is_empty() {
+        if of.none || of.any {
+            qb.push(" or ");
+        }
+        push_any(qb, column, &of.ids);
+    }
+    if of.is_never() {
+        qb.push("false");
+    }
+    qb.push(")");
+}
+
+/// The entry's row in `time_entry_values` for the attribute: none (`нет`), any (`есть`), or
+/// one of these values.
+fn push_entry_attribute(qb: &mut QueryBuilder<Postgres>, attribute: i64, of: &EntryOf) {
+    fn row(qb: &mut QueryBuilder<Postgres>, attribute: i64, ids: Option<&[i64]>) {
+        qb.push(
+            "exists (select from time_entry_values ev
+                           where ev.entry_id = e.id and ev.attribute_id = ",
+        );
+        qb.push_bind(attribute);
+        if let Some(ids) = ids {
+            qb.push(" and ev.value_id = any(");
+            qb.push_bind(ids.to_vec());
+            qb.push(")");
+        }
+        qb.push(")");
+    }
+    qb.push("(");
+    if of.none {
+        qb.push("not ");
+        row(qb, attribute, None);
+    }
+    if of.any {
+        if of.none {
+            qb.push(" or ");
+        }
+        row(qb, attribute, None);
+    }
+    if !of.ids.is_empty() {
+        if of.none || of.any {
+            qb.push(" or ");
+        }
+        row(qb, attribute, Some(&of.ids));
+    }
+    if of.is_never() {
+        qb.push("false");
+    }
+    qb.push(")");
 }
 
 /// The text configuration of the stored documents (migration 0010).
@@ -363,8 +583,8 @@ fn push_tokens_of(qb: &mut QueryBuilder<Postgres>, id: i64) {
     qb.push(") x join project_keys k on k.project_id = x.project_id)");
 }
 
-/// The issues that issue `id`'s description and its comments visible to the viewer mention;
-/// the outer visibility predicate keeps only readable ones.
+/// The issues that issue `id`'s description, the comments and the time entries of it the
+/// viewer may read (TIME-034) mention; the outer visibility predicate keeps only readable ones.
 fn push_mentioned_in(qb: &mut QueryBuilder<Postgres>, vis: &Visibility, id: i64) {
     qb.push(
         "i.id in (select coalesce(x.id, a.issue_id) from          (select k.project_id, case when split_part(w.token, '-', 2) ~ '^[1-9][0-9]{0,17}$'          then split_part(w.token, '-', 2)::bigint end as number from          (select unnest(m.issue_tokens) as token from issues m where m.id = ",
@@ -376,6 +596,17 @@ fn push_mentioned_in(qb: &mut QueryBuilder<Postgres>, vis: &Visibility, id: i64)
     qb.push_bind(id);
     qb.push(" and ");
     push_visible_comment_of(qb, vis, "m");
+    qb.push(
+        " union select unnest(t.issue_tokens) from issues m join time_entries t on t.issue_id = m.id          where m.id = ",
+    );
+    qb.push_bind(id);
+    qb.push(" and t.deleted_at is null and (");
+    push_projects(qb, "m.project_id", &vis.time_read);
+    qb.push(" or (t.author_id = ");
+    qb.push_bind(vis.me);
+    qb.push(" and ");
+    push_projects(qb, "m.project_id", &vis.time_create);
+    qb.push("))");
     qb.push(
         ") w join project_keys k on k.key = split_part(w.token, '-', 1)) r          left join issues x on x.project_id = r.project_id and x.number = r.number          left join issue_aliases a on a.project_id = r.project_id and a.number = r.number          where r.number is not null and (x.id is not null or a.issue_id is not null))",
     );
@@ -584,6 +815,8 @@ mod tests {
             create_only: vec![3],
             bypass: Projects::Only(vec![]),
             comment_read: Projects::Only(vec![1]),
+            time_read: Projects::Only(vec![1]),
+            time_create: Projects::Only(vec![3]),
             groups: vec![7],
             within: None,
         }

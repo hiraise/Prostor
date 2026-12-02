@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from time_entry_drafts where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "60357d8343d0a8db17746beab76f0c75bfa35a1b1494b2b43a8f32b7605a1eac"
+}

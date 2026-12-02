@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.id as \"issue!\", e.value as \"estimation?\", s.value as \"spent?\"\n           from issues i\n           left join project_time_tracking te on te.project_id = i.project_id\n               and te.estimation_field_id is not null\n           left join issue_int_values e on e.issue_id = i.id\n               and e.field_id = te.estimation_field_id\n           left join project_time_tracking ts on ts.project_id = i.project_id\n               and ts.enabled and ts.spent_field_id is not null\n           left join issue_int_values s on s.issue_id = i.id\n               and s.field_id = ts.spent_field_id\n           where i.id = any($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "estimation?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issue_int_values",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spent?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issue_int_values",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "aad32e9033d86674c77d0ac23e73ae3d26dcdb0b44769012cef8538b3e31863f"
+}

@@ -2,7 +2,7 @@
 //! `removed` and `added`: `prostor_domain::issues::history`.
 
 use prostor_domain::issues::history::{Origin, Record};
-use prostor_domain::{CommentId, FieldId, IssueId, UserId};
+use prostor_domain::{CommentId, FieldId, IssueId, TimeEntryId, UserId};
 use serde_json::Value as Json;
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -27,6 +27,8 @@ pub struct Entry {
     pub kind: String,
     pub field_id: Option<FieldId>,
     pub comment_id: Option<CommentId>,
+    /// The time entry of a time record.
+    pub entry_id: Option<TimeEntryId>,
     pub removed: Option<Json>,
     pub added: Option<Json>,
 }
@@ -58,15 +60,16 @@ pub async fn record_many(
     let kinds: Vec<String> = records.iter().map(|r| r.kind.key().to_owned()).collect();
     let fields: Vec<Option<FieldId>> = records.iter().map(|r| r.field).collect();
     let comments: Vec<Option<CommentId>> = records.iter().map(|r| r.comment).collect();
+    let entries: Vec<Option<TimeEntryId>> = records.iter().map(|r| r.entry).collect();
     let removed: Vec<Option<Json>> = records.iter().map(|r| r.removed.clone()).collect();
     let added: Vec<Option<Json>> = records.iter().map(|r| r.added.clone()).collect();
     sqlx::query!(
         "insert into issue_history (issue_id, author_id, origin, silent, kind, field_id,
-                                    comment_id, removed, added)
-         select r.issue, $2, $3, $4, r.kind, r.field, r.comment, r.removed, r.added
-         from unnest($1::bigint[], $5::text[], $6::bigint[], $7::bigint[], $8::jsonb[],
-                     $9::jsonb[])
-              with ordinality as r(issue, kind, field, comment, removed, added, n)
+                                    comment_id, entry_id, removed, added)
+         select r.issue, $2, $3, $4, r.kind, r.field, r.comment, r.entry, r.removed, r.added
+         from unnest($1::bigint[], $5::text[], $6::bigint[], $7::bigint[], $8::bigint[],
+                     $9::jsonb[], $10::jsonb[])
+              with ordinality as r(issue, kind, field, comment, entry, removed, added, n)
          order by r.n",
         issues,
         author.user,
@@ -75,6 +78,7 @@ pub async fn record_many(
         &kinds,
         &fields as &[Option<FieldId>],
         &comments as &[Option<CommentId>],
+        &entries as &[Option<TimeEntryId>],
         &removed as &[Option<Json>],
         &added as &[Option<Json>],
     )
@@ -106,7 +110,7 @@ pub async fn page(
         Direction::Older => {
             sqlx::query_as!(
                 Entry,
-                "select id, issue_id, at, author_id, origin, silent, kind, field_id, comment_id,
+                "select id, issue_id, at, author_id, origin, silent, kind, field_id, comment_id, entry_id,
                         removed, added
                  from issue_history where issue_id = $1 and kind = any($2) and id < $3
                  order by id desc limit $4",
@@ -121,7 +125,7 @@ pub async fn page(
         Direction::Newer => {
             sqlx::query_as!(
                 Entry,
-                "select id, issue_id, at, author_id, origin, silent, kind, field_id, comment_id,
+                "select id, issue_id, at, author_id, origin, silent, kind, field_id, comment_id, entry_id,
                         removed, added
                  from issue_history where issue_id = $1 and kind = any($2) and id > $3
                  order by id limit $4",
@@ -154,7 +158,7 @@ pub async fn posting_of(
 pub async fn all_of(db: impl PgExecutor<'_>, issue: IssueId) -> Result<Vec<Entry>, sqlx::Error> {
     sqlx::query_as!(
         Entry,
-        "select id, issue_id, at, author_id, origin, silent, kind, field_id, comment_id, removed,
+        "select id, issue_id, at, author_id, origin, silent, kind, field_id, comment_id, entry_id, removed,
                 added
          from issue_history where issue_id = $1 order by id",
         issue

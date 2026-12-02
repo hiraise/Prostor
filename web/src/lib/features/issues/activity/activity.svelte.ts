@@ -106,7 +106,7 @@ export class ActivityStream {
         const changes: HistoryItem[] = [];
         grouped.set(item.comment.id, changes);
         rows.push({ type: 'comment', id: item.id, comment: item.comment, changes });
-      } else if (showChanges) {
+      } else if (item.type === 'change' && showChanges) {
         const host = item.after_comment;
         if (showComments && host !== null && shown.has(host)) {
           // A record comes after its comment in time, so the comment's row is already there.

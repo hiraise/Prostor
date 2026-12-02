@@ -1024,6 +1024,8 @@ async fn pin_cards(conn: &mut PgConnection, actor: &Access, board: &store::Board
         create_only: Vec::new(),
         bypass: prostor_domain::access::Projects::All,
         comment_read: prostor_domain::access::Projects::All,
+        time_read: prostor_domain::access::Projects::All,
+        time_create: prostor_domain::access::Projects::All,
         groups: actor.groups().to_vec(),
         within: None,
     };

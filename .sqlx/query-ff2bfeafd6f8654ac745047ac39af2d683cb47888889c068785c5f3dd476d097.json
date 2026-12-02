@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select rank from time_attribute_values\n         where attribute_id = $1 and project_id is null and rank > $2\n         order by rank limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rank",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "rank"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ff2bfeafd6f8654ac745047ac39af2d683cb47888889c068785c5f3dd476d097"
+}

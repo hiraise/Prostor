@@ -114,9 +114,18 @@ async fn cnt_001_cnt_005_hist_006_comments_over_http() {
     )
     .await;
     assert_eq!(around.body["items"][0]["comment"]["id"], comment);
-    let neither = call(
+    // Comments and changes off is the view of time entries alone (TIME-034): none are logged here.
+    let time_only = call(
         Method::GET,
         format!("/api/v1/issues/{id}/activity?changes=false&comments=false"),
+        None,
+    )
+    .await;
+    assert_eq!(time_only.status, StatusCode::OK);
+    assert!(time_only.body["items"].as_array().unwrap().is_empty());
+    let neither = call(
+        Method::GET,
+        format!("/api/v1/issues/{id}/activity?changes=false&comments=false&time=false"),
         None,
     )
     .await;

@@ -59,6 +59,8 @@ export const KIND_NAMES: Record<string, { name: () => string }> = {
   'files.remove': { name: msg({ en: 'File removal', ru: 'Удаление файлов' }) },
   'uploads.expire': { name: msg({ en: 'Upload expiry', ru: 'Истечение загрузок' }) },
   'attachments.inspect': { name: msg({ en: 'Picture inspection', ru: 'Просмотр картинок' }) },
+  'automation.schedule': { name: msg({ en: 'Scheduled rule', ru: 'Правило по расписанию' }) },
+  'automation.timer': { name: msg({ en: 'Timed transition', ru: 'Переход по таймеру' }) },
 };
 
 /** The kind as the person reads it; an unknown one keeps its machine word. */

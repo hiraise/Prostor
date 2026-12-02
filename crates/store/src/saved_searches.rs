@@ -416,6 +416,28 @@ pub async fn names(
             names.values.insert(r.id, r.name);
         }
     }
+    if !refs.time_attributes.is_empty() {
+        for r in sqlx::query!(
+            "select id, name from time_attributes where id = any($1)",
+            &refs.time_attributes
+        )
+        .fetch_all(&mut *conn)
+        .await?
+        {
+            names.time_attributes.insert(r.id, r.name);
+        }
+    }
+    if !refs.time_values.is_empty() {
+        for r in sqlx::query!(
+            "select id, name from time_attribute_values where id = any($1)",
+            &refs.time_values
+        )
+        .fetch_all(&mut *conn)
+        .await?
+        {
+            names.time_values.insert(r.id, r.name);
+        }
+    }
     if !refs.users.is_empty() {
         for r in sqlx::query!(
             "select id, username from users where id = any($1) and deleted_at is null",

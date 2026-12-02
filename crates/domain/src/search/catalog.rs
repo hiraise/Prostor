@@ -14,6 +14,37 @@ use crate::{
     ValueId,
 };
 
+/// The tracking of a project in scope (step 2.4 plan §10): the two fields `перерасход` compares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackingEntry {
+    pub project: ProjectId,
+    pub estimation: Option<FieldId>,
+    pub spent: Option<FieldId>,
+}
+
+/// An attribute of time entries attached to projects in scope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimeAttributeEntry {
+    pub id: i64,
+    pub name: String,
+    /// The built-in key (`work_type`); `None` for a list of its own.
+    pub builtin: Option<String>,
+    /// The projects in scope that attach it.
+    pub projects: Vec<ProjectId>,
+}
+
+/// A value of an entry attribute that a project in scope offers — its own, or a global value
+/// it switched on. Archived values stay: entries still carry them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimeValueEntry {
+    pub id: i64,
+    pub attribute: i64,
+    pub name: String,
+    pub archived: bool,
+    /// The projects in scope that offer it.
+    pub projects: Vec<ProjectId>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Catalog {
     /// Projects the viewer can read.
@@ -44,6 +75,11 @@ pub struct Catalog {
     /// The text terms of [`super::Needs::texts`] that hold only common words (their text
     /// query is empty, QRY-041).
     pub common_words: BTreeSet<String>,
+    /// The tracking of the projects in scope, when `перерасход` asks (step 2.4 plan §10).
+    pub tracking: Vec<TrackingEntry>,
+    /// The entry attributes a group may name, and their values offered in scope.
+    pub time_attributes: Vec<TimeAttributeEntry>,
+    pub time_values: Vec<TimeValueEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -276,6 +312,30 @@ impl Catalog {
     pub fn issue(&self, text: &str) -> Option<IssueId> {
         let key = super::names::issue_key(text)?;
         self.issues.iter().find(|i| i.text == key).map(|i| i.id)
+    }
+
+    /// The built-in work type, when a project in scope attaches it.
+    pub fn work_type(&self) -> Option<&TimeAttributeEntry> {
+        self.time_attributes
+            .iter()
+            .find(|a| a.builtin.as_deref() == Some("work_type"))
+    }
+
+    /// Entry attributes in scope whose name folds to `folded`.
+    pub fn time_attributes_named(&self, folded: &str) -> Vec<&TimeAttributeEntry> {
+        self.time_attributes
+            .iter()
+            .filter(|a| fold(&a.name) == folded)
+            .collect()
+    }
+
+    /// Values of `attribute` offered in scope whose name matches the value text.
+    pub fn time_values_named(&self, attribute: i64, text: &str) -> Vec<&TimeValueEntry> {
+        let folded = fold_value(text);
+        self.time_values
+            .iter()
+            .filter(|v| v.attribute == attribute && fold_value(&v.name) == folded)
+            .collect()
     }
 }
 

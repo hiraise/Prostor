@@ -443,6 +443,7 @@ async fn adm_002_bootstrap_grows() {
             "default_time_zone",
             "default_home",
             "default_date_format",
+            "work_schedule",
             "api.allowed_origins",
             "upload_max_bytes",
             "session_idle_minutes",

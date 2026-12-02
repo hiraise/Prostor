@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into time_entries\n             (project_id, issue_id, author_id, creator_id, date, minutes, html, render_version,\n              origin)\n         select $1, $2, $3, $3, $4, 30, '', 1, 'web' from generate_series(1::bigint, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e598407e112d9c5123b920458948f6b68e172bb71faad055778c54f5ad753b97"
+}

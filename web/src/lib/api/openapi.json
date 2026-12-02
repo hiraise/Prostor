@@ -3,7 +3,7 @@
   "info": {
     "title": "Prostor API",
     "description": "The API of Prostor, used by its web app, scripts and integrations. Conventions: snake_case JSON, one error format, cursor pagination.",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "servers": [
     {
@@ -6364,6 +6364,136 @@
         ]
       }
     },
+    "/issues/{id}/actions": {
+      "get": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "The action rules the caller may run over an issue, its comments and attachments (AUT-007,\nAUT-008): the items of the entity's «Ещё» menu.",
+        "operationId": "issue_actions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Issue ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Runs one action over the issue, one of its comments or one of its attachments (AUT-007–\nAUT-009): the entity menus' call. What the rules said rides the answer as every mutating\nanswer does (D-048).",
+        "operationId": "run_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Issue ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the action applied, and what the rules said",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed call",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No right to change the issue; or the action asks\n            for a value, or got one of the wrong shape",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, comment or attachment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/issues/{id}/activity": {
       "get": {
         "tags": [
@@ -6429,6 +6559,15 @@
             "name": "changes",
             "in": "query",
             "description": "Show change records; default `true` (HIST-008).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "time",
+            "in": "query",
+            "description": "Show time entries; default `true` (HIST-008, TIME-034). With comments and changes off,\nthe page holds time entries alone.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -8028,6 +8167,15 @@
             }
           },
           {
+            "name": "time",
+            "in": "query",
+            "description": "Show time entries; default `true` (HIST-008, TIME-034). With comments and changes off,\nthe page holds time entries alone.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "around_comment",
             "in": "query",
             "description": "The page around this comment instead: the comment, older and newer items, newest first\n(CNT-007). `from` and `direction` are ignored.",
@@ -8368,6 +8516,306 @@
           },
           "404": {
             "description": "No such issue or tag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/issues/{id}/time-entries": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "A page of an issue's entries, newest first (TIME-030); deleted ones are placeholders.",
+        "operationId": "list_time_entries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Issue ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, from 1 to the endpoint's maximum (at most 200); default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page; omit for the first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TimeEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A malformed cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or the caller may not see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Logs one or more records on an issue (TIME-027, TIME-029): all of them or none. Needs\n`time.create` in the project — not `issue.update` — and for another author\n`time.create.other`; the issue must be visible.",
+        "operationId": "log_time_entries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Issue ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTimeEntries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeEntry"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad record, named at `records.N.<field>`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `time.create`, or no `time.create.other` for another author",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or the caller may not see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A draft, an archived project, or the project does not track time (`time_tracking_off`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/issues/{id}/time-entry-draft": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "The caller's draft of the log-time form on an issue; `null` when there is none.",
+        "operationId": "get_time_entry_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Issue ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TimeEntryDraft"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or the caller may not see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Saves the caller's draft of the log-time form, replacing the one there was.",
+        "operationId": "save_time_entry_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Issue ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeEntryDraftInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 100 records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such issue, or the caller may not see it",
             "content": {
               "application/json": {
                 "schema": {
@@ -11365,6 +11813,67 @@
         ]
       }
     },
+    "/projects/{id}/rule-sets": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The attached sets of the project «Правила» tab (AUT-025), with the per-module state.",
+        "operationId": "list_project_rule_sets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attached sets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRuleSetsView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No tracker access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/projects/{id}/rules": {
       "get": {
         "tags": [
@@ -11758,6 +12267,770 @@
           },
           "404": {
             "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/time-attributes": {
+      "put": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Offers lists to the project and stops offering others (TIME-023, TIME-024). Needs\n`project.update`.",
+        "operationId": "set_project_time_attributes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeAttributesPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings with the lists after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Archived project, an archived list, or the built-in work type leaves a project with tracking on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Creates a list from the project (TIME-022): global from birth and offered to the project at\nonce. A project administrator does this with `project.update`.",
+        "operationId": "create_project_time_attribute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProjectTimeAttribute"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The settings with the new list offered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or taken names, a color out of the palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/time-attributes/{attribute_id}/values": {
+      "put": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Switches global values of a list the project offers on and off (TIME-018). Needs\n`project.update`.",
+        "operationId": "set_project_time_values",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "attribute_id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeValuesSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, list or value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Archived project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Adds a value of the project's own to a list it offers (TIME-018). Needs `project.update`.",
+        "operationId": "add_project_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "attribute_id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProjectTimeValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The settings with the new value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid or taken name, a color out of the palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/time-tracking": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "The tracking settings of a project (TIME-009): the switch, the two fields, the job while it\nconverts the project, the lists the project offers with the values a new entry may carry,\nand what the caller may do. Anyone who sees the project reads (TIME-045).",
+        "operationId": "project_time_tracking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings, the lists and the caller's abilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Changes the settings (TIME-009…TIME-013): the switch and the two fields. Needs\n`project.update`, an active project and its version; a change answers the new view. Turning\nthe switch on, or choosing another spent field, queues the conversion of the project.",
+        "operationId": "update_project_time_tracking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeTrackingPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is not a duration field of the project, no spent field to switch on with",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Archived, or a stale version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/time-tracking/impact": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "What a spent field holds in the project before it becomes computed (TIME-011): the answer\nthe tab shows before it turns the switch on. Anyone who sees the project reads.",
+        "operationId": "project_time_tracking_impact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "spent_field",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issues with a value and their minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeBalance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a duration field of the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/time-values/{value_id}": {
+      "delete": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Deletes a value of the project's own (TIME-025): the job `time.purge` takes it off the\nentries. Needs `project.update`.",
+        "operationId": "delete_project_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The purge is queued"
+          },
+          "403": {
+            "description": "No `project.update`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or not a value of this project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Changes a value of the project's own — its name or its color (TIME-018). Needs\n`project.update`.",
+        "operationId": "update_project_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTimeValuePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeTrackingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid or taken name, a color out of the palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or not a value of this project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/time-values/{value_id}/impact": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "What deleting a value of the project's own takes off the entries (TIME-025). Anyone who sees\nthe project reads.",
+        "operationId": "project_time_value_impact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entries that lose the value, and their projects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimePurgeImpact"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or not a value of this project",
             "content": {
               "application/json": {
                 "schema": {
@@ -12709,6 +13982,1257 @@
         ]
       }
     },
+    "/rule-sets": {
+      "get": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "The set list of the admin area (AUT-024): every set the caller may read.",
+        "operationId": "list_rule_sets",
+        "responses": {
+          "200": {
+            "description": "The rule sets the caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No tracker access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Creates a set (AUT-001): a machine name and a title. A set is attached nowhere at first, so\nthis takes the low-level admin right (ACC-043).",
+        "operationId": "create_rule_set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRuleSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The machine name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/import": {
+      "post": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "The import of one set (AUT-030): one zip = one set, replacing the set of the same machine\nname. Caps: the archive size, the entry count and one module's size.",
+        "operationId": "import_rule_set",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The imported set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The archive is not a readable set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing rights (ACC-043)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The set is built in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A cap is exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/restore": {
+      "post": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Restores built-in sets to their shipped definitions (AUT-029): custom changes are lost.\nAn empty list restores every modified built-in.",
+        "operationId": "restore_rule_sets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sets are as shipped again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing rights (ACC-043)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A named set is not built in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}": {
+      "get": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "One set with its modules (§5.1).",
+        "operationId": "get_rule_set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set, or not readable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Deletes a set with everything of it (AUT-028): the edit right in every active attached\nproject. Deleted rules are gone from all projects at once.",
+        "operationId": "delete_rule_set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The set is gone"
+          },
+          "403": {
+            "description": "Missing rights in an attached project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A built-in set is not deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Changes a set's title or its auto-attach flag (AUT-021); edits take effect at once (AUT-028).",
+        "operationId": "update_rule_set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing rights (ACC-043)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}/export": {
+      "get": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "The export of one set (AUT-030): a zip of a manifest and one file per module. Secrets stay.",
+        "operationId": "export_rule_set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set as a zip archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": "No such set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}/log": {
+      "get": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "The rule log of a set, newest first (AUT-115).",
+        "operationId": "get_rule_log",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "description": "Only this module's lines, by name; absent is every module's.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "Only the lines of one level — `error`, `warn` or `info`; absent is every level.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous log page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The log lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleLogView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Clears a set's rule log (AUT-115).",
+        "operationId": "clear_rule_log",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The log is empty"
+          },
+          "403": {
+            "description": "Missing rights (ACC-043)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}/modules/{name}": {
+      "put": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Writes one module (AUT-028): a rule or a helper, by name. Saving is compilation-checked from\n2.3a-2 on (AUT-014); the change reaches every attached project at once.",
+        "operationId": "put_rule_module",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Module name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModulePut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The set with the module",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing rights (ACC-043)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Deletes one module from every attached project with it (AUT-028).",
+        "operationId": "delete_rule_module",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Module name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The module is gone"
+          },
+          "403": {
+            "description": "Missing rights (ACC-043)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or module",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A built-in module is not deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}/projects": {
+      "post": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Attaches a set to a project (AUT-020): all its rules come enabled; per-rule toggles are local.",
+        "operationId": "attach_rule_set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The set is attached"
+          },
+          "403": {
+            "description": "No `project.update` there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No rule module to attach",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}/projects/{project_id}": {
+      "delete": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Detaches a set from a project (AUT-020): the project's per-rule state goes with it.",
+        "operationId": "detach_rule_set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The set is detached"
+          },
+          "403": {
+            "description": "No `project.update` there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "One module's toggle or the on-change order in one project (AUT-020, AUT-026).",
+        "operationId": "patch_rule_set_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetProjectPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The change is stored"
+          },
+          "400": {
+            "description": "A module is named twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update` there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set, project or module",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is not every on-change module",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}/projects/{project_id}/fix": {
+      "post": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Auto-fix in one project (AUT-019): creates the missing fields, values and link types the\nset's rules lack there; what stays manual answers in the remaining needs.",
+        "operationId": "fix_rule_set_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The fix ran; what still stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A fix key names nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `project.update` there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A value's field is not in the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/rule-sets/{id}/settings": {
+      "get": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "A scope's settings (AUT-054): values and which keys hold a secret — never the secret.",
+        "operationId": "get_rule_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "The project of a project-scoped setting; absent reads and writes the global scope.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "automation"
+        ],
+        "summary": "Writes a scope's settings (AUT-054); a secret is sealed and never read back.",
+        "operationId": "put_rule_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Set ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "The project of a project-scoped setting; absent reads and writes the global scope.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing rights (ACC-043)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such set or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/saved-searches": {
       "get": {
         "tags": [
@@ -13598,6 +16122,1778 @@
           },
           "404": {
             "description": "No such tag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "A page of attributes by name.",
+        "operationId": "list_time_attributes",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, from 1 to the endpoint's maximum (at most 200); default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page; omit for the first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of lists, archived ones included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TimeAttributeSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.read`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Creates a list with its first values (TIME-019).",
+        "operationId": "create_time_attribute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTimeAttribute"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or taken names, an unknown `after`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "One list with its values and projects.",
+        "operationId": "get_time_attribute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.read`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Deletes a list everywhere (TIME-021): a job takes its values off the entries in batches.",
+        "operationId": "delete_time_attribute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The purge started"
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The built-in work type is never deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Renames a list (TIME-020). The built-in one may be renamed too.",
+        "operationId": "update_time_attribute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeAttributePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or taken name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/archive": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Puts a list into the archive: offered nowhere from now on, entries keep their values.",
+        "operationId": "archive_time_attribute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The built-in work type is never archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/impact": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "What deleting the list takes off the entries (TIME-021).",
+        "operationId": "get_time_attribute_impact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What would be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimePurgeImpact"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.read`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/projects": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "The projects that offer a list.",
+        "operationId": "list_time_attribute_projects",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Projects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsedIn"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.read`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Offers a list to these projects and to no others (TIME-019, TIME-024).",
+        "operationId": "set_time_attribute_projects",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeAttributeProjects"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list, or a project that is gone or being deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The built-in work type stays in a project with tracking on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/restore": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Takes a list out of the archive.",
+        "operationId": "restore_time_attribute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/values": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Adds a value to a list (TIME-020); every project that has the list offers it at once.",
+        "operationId": "add_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTimeValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or taken name, an unknown `after`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/values/order": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Moves a value right after another one, or first (TIME-020).",
+        "operationId": "move_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeValueMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value after itself, or an unknown `after`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list or value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/values/{value_id}": {
+      "delete": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Deletes a value everywhere (TIME-025): a job takes it off the entries in batches.",
+        "operationId": "delete_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The purge started"
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list or value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Changes the name or the color of a value (TIME-020).",
+        "operationId": "update_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeValuePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or taken name, a color out of the palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list or value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/values/{value_id}/archive": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Puts a value into the archive: offered nowhere from now on, entries keep it.",
+        "operationId": "archive_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list or value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/values/{value_id}/impact": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "What deleting the value takes off the entries (TIME-025).",
+        "operationId": "get_time_value_impact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What would be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimePurgeImpact"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.read`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list or value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-attributes/{id}/values/{value_id}/restore": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Takes a value out of the archive.",
+        "operationId": "restore_time_value",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "List ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "value_id",
+            "in": "path",
+            "description": "Value ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAttribute"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `system.write`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list or value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-entries": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "The live entries across issues (TIME-038): on the issues the query matches, as the caller\nsees them, newest first by their day. Reading an entry needs `time.read` in its project;\nwithout it the caller sees only their own entries. Nothing shows the listing in 2.4:\ntimesheets and exports read it.",
+        "operationId": "list_time_entries_across",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Only this project's entries; the issue query's names resolve within it.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "An issue query: only entries on the issues it matches, as the caller sees them. Empty\nis every issue.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "description": "IANA name; the instance's `default_time_zone` when `null`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "From this day, `YYYY-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "To this day, `YYYY-MM-DD`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "authors",
+            "in": "query",
+            "description": "Authors: comma-separated account IDs, as `3,7`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "description": "Types of work: comma-separated value IDs, with `none` for the entries without a type,\nas `12,none`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attributes",
+            "in": "query",
+            "description": "Values of lists: comma-separated `attribute:value` pairs, as `5:10,5:11,7:20`. An entry\nmatches when each list named carries one of its values named.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, from 1 to the endpoint's maximum (at most 200); default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page; omit for the first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TimeEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A malformed cursor or parameter, or a query that does not parse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-entries/batch": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Several entries by id (the cards of the stream); the unreadable and the unknown are left out.",
+        "operationId": "batch_time_entries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeEntryIds"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryBatch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 100 ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-entries/{id}": {
+      "get": {
+        "tags": [
+          "time"
+        ],
+        "summary": "One entry; a placeholder when deleted (TIME-033).",
+        "operationId": "get_time_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Entry ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry, or the caller may not read it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Deletes an entry to a placeholder (TIME-033): its minutes leave the sums.",
+        "operationId": "delete_time_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Entry ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "403": {
+            "description": "No `time.update.own` or `time.update.any`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Changes an entry (TIME-029, TIME-032): own entries with `time.update.own`, others' with\n`time.update.any`.",
+        "operationId": "update_time_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Entry ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeEntryPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entry after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad field; a type or a value the project does not offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `time.update.own` or `time.update.any`; for a new author or issue no `time.create`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Deleted, changed by someone else, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-entries/{id}/restore": {
+      "post": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Restores a deleted entry (TIME-033): whoever could delete it.",
+        "operationId": "restore_time_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Entry ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntry"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No `time.update.own` or `time.update.any`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/time-entry-drafts/{id}": {
+      "put": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Replaces the records of the caller's draft.",
+        "operationId": "replace_time_entry_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Draft ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeEntryDraftInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 100 records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such draft of the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "time"
+        ],
+        "summary": "Deletes the caller's draft.",
+        "operationId": "delete_time_entry_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Draft ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "No such draft of the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -16709,6 +21005,143 @@
           }
         }
       },
+      "ActionAnswer": {
+        "type": "object",
+        "description": "What the run answered: an action whose guard answered false did not apply.",
+        "required": [
+          "applied",
+          "messages"
+        ],
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "description": "What the project's rules said; the web turns each into a toast."
+          }
+        }
+      },
+      "ActionInput": {
+        "type": "object",
+        "description": "The one value an action asks for (AUT-009): its kind, and what the rule calls it.",
+        "required": [
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "One of `date`, `date-time`, `integer`, `float`, `period`, `string`, `build`,\n`enum-value`, `issue`, `tag`, `field-value`, `project`, `version`, `state`, `user`,\n`group`."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The dialog's label."
+          }
+        }
+      },
+      "ActionItem": {
+        "type": "object",
+        "description": "One action rule the caller may run over an issue and over its comments and attachments\n(AUT-007, AUT-008): an item of the entity's «Ещё» menu.",
+        "required": [
+          "word",
+          "title",
+          "input"
+        ],
+        "properties": {
+          "input": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActionInput",
+                "description": "The value the action asks for; the menu item shows an ellipsis and opens a dialog."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The rule's title: the menu item's text."
+          },
+          "word": {
+            "type": "string",
+            "description": "The rule's command word, unique across the instance (CMD-022)."
+          }
+        }
+      },
+      "ActionList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionItem"
+            }
+          }
+        }
+      },
+      "ActionRun": {
+        "type": "object",
+        "description": "Runs one action of the issue's project by its word (AUT-007–AUT-009).",
+        "required": [
+          "word",
+          "target"
+        ],
+        "properties": {
+          "input": {
+            "description": "The value the action asks for."
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActionTarget",
+                "description": "Absent is the issue of the path."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "word": {
+            "type": "string"
+          }
+        }
+      },
+      "ActionTarget": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActionTargetKind"
+          }
+        }
+      },
+      "ActionTargetKind": {
+        "type": "string",
+        "description": "The entity an action runs over: the issue of the path, or its comment or attachment.",
+        "enum": [
+          "issue",
+          "comment",
+          "attachment"
+        ]
+      },
       "ActivityItem": {
         "oneOf": [
           {
@@ -16752,9 +21185,32 @@
                 }
               }
             ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimeEntryItem",
+                "description": "Logged time, at its logging record (TIME-034)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "time"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Logged time, at its logging record (TIME-034)."
           }
         ],
-        "description": "One item of an issue's activity stream."
+        "description": "One item of an issue's activity stream: a change record, a comment or a time entry."
       },
       "ActivityOrder": {
         "type": "string",
@@ -17151,9 +21607,13 @@
           "comment",
           "comment_visibility",
           "time_zone",
-          "run_as"
+          "run_as",
+          "action_input"
         ],
         "properties": {
+          "action_input": {
+            "description": "The value the line's action word asked for (AUT-009), as the dialog collected it;\nthe plan says `cmd_value_expected` when an action wants it and it is absent."
+          },
           "comment": {
             "type": [
               "string",
@@ -17267,9 +21727,13 @@
           "query",
           "project",
           "comment",
+          "action_input",
           "time_zone"
         ],
         "properties": {
+          "action_input": {
+            "description": "The value the line's action word asked for (AUT-009), when the dialog has it already."
+          },
           "caret": {
             "type": "integer",
             "format": "int32",
@@ -17379,6 +21843,18 @@
           }
         ],
         "description": "A field to attach to a project (FLD-052, FLD-053)."
+      },
+      "AttachInput": {
+        "type": "object",
+        "required": [
+          "project"
+        ],
+        "properties": {
+          "project": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Attachment": {
         "type": "object",
@@ -18977,6 +23453,7 @@
         "description": "A bulk apply over a query (plan §4.7): enqueues the job that walks the query's issues.",
         "required": [
           "text",
+          "action_input",
           "query",
           "project",
           "time_zone",
@@ -18985,6 +23462,9 @@
           "run_as"
         ],
         "properties": {
+          "action_input": {
+            "description": "The value the line's action word asked for (AUT-009), as the dialog collected it."
+          },
           "comment": {
             "type": [
               "string",
@@ -19761,7 +24241,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "`cmd_unknown_word`, `cmd_value_expected`, `cmd_unknown_value`, `cmd_ambiguous`,\n`cmd_not_empty`, `cmd_wrong_kind`, `cmd_text_field`, `cmd_own_issue_vote`,\n`cmd_no_permission`, `cmd_target_not_found`, `cmd_board_no_sprints`."
+            "description": "`cmd_unknown_word`, `cmd_value_expected`, `cmd_unknown_value`, `cmd_ambiguous`,\n`cmd_not_empty`, `cmd_wrong_kind`, `cmd_text_field`, `cmd_own_issue_vote`,\n`cmd_no_permission`, `cmd_target_not_found`, `cmd_board_no_sprints`,\n`cmd_time_duration`, `cmd_computed_field`."
           },
           "end": {
             "type": "integer",
@@ -20435,11 +24915,13 @@
           "last_administrator",
           "link_type_locked",
           "parent_taken",
+          "time_tracking_off",
           "link_cycle",
           "hierarchy_conflict",
           "gravatar_not_found",
           "gravatar_unavailable",
           "payload_too_large",
+          "aut_package_too_large",
           "unsupported_media_type",
           "rate_limited",
           "internal",
@@ -20767,12 +25249,18 @@
           "groups",
           "more",
           "can_add_value",
-          "set"
+          "set",
+          "governed",
+          "transitions"
         ],
         "properties": {
           "can_add_value": {
             "type": "boolean",
             "description": "The caller may add a value to the field's set from the picker."
+          },
+          "governed": {
+            "type": "boolean",
+            "description": "A state machine governs the field (AUT-010): the control lists `transitions`, and the\nwrite path refuses every other value."
           },
           "groups": {
             "type": "array",
@@ -20792,6 +25280,13 @@
             ],
             "format": "int64",
             "description": "The field's set, where a value added from the picker goes (`POST /value-sets/{id}/values`)."
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldTransition"
+            },
+            "description": "What a governed field's control lists: the transitions from the state the issue holds,\nor its states when the issue holds none of them. Empty for any other field."
           },
           "users": {
             "type": "array",
@@ -20917,6 +25412,27 @@
           }
         }
       },
+      "FieldTransition": {
+        "type": "object",
+        "description": "One line of a governed field's list (AUT-010): a transition and the value it lands on, or\na state offered directly.",
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The transition's name; `null` for a state offered directly."
+          },
+          "value": {
+            "$ref": "#/components/schemas/OptionValue",
+            "description": "The value the choice saves: the transition's target state."
+          }
+        }
+      },
       "FieldValueChange": {
         "type": "object",
         "description": "A new value of one field (ISS-019).",
@@ -21038,6 +25554,36 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "FixInput": {
+        "type": "object",
+        "description": "The request of the auto-fix dialog (AUT-019): the fixable keys to create (`field:stage`,\n`value:stage:done`, `link:depends`); absent fixes everything fixable in the project.",
+        "properties": {
+          "fix": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FixView": {
+        "type": "object",
+        "description": "The auto-fix answer: what still stands per module after the fix (AUT-019).",
+        "required": [
+          "needs"
+        ],
+        "properties": {
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleSetNeed"
+            }
           }
         }
       },
@@ -21707,6 +26253,7 @@
           "can",
           "subtasks",
           "parent",
+          "time",
           "version",
           "text_version"
         ],
@@ -21809,6 +26356,17 @@
             "type": "integer",
             "format": "int64",
             "description": "Send it with edits of the summary or description (ISS-051)."
+          },
+          "time": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssueTime",
+                "description": "Its time tracking with what its subtasks add (TIME-041). Filled in answers about one\nissue: `null` when the project does not track time and the issue has no entry."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "updated_at": {
             "type": "string",
@@ -22367,6 +26925,32 @@
           }
         }
       },
+      "IssueRef": {
+        "type": "object",
+        "description": "The issue an entry belongs to.",
+        "required": [
+          "id",
+          "readable_id",
+          "summary",
+          "project"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectRef"
+          },
+          "readable_id": {
+            "type": "string",
+            "description": "`KEY-12`."
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
       "IssueResult": {
         "type": "object",
         "description": "One issue's result (plan §4.3): applied whole, or not at all.",
@@ -22458,6 +27042,39 @@
               "$ref": "#/components/schemas/SortUsed"
             },
             "description": "The order used, ending with the tie-breaker."
+          }
+        }
+      },
+      "IssueTime": {
+        "type": "object",
+        "description": "The time of one issue in full: filled in answers about one issue, `null` in lists.",
+        "required": [
+          "tracking",
+          "can",
+          "has_entries",
+          "subtasks"
+        ],
+        "properties": {
+          "can": {
+            "$ref": "#/components/schemas/TimeAbilities"
+          },
+          "has_entries": {
+            "type": "boolean",
+            "description": "Any entry, a deleted one included."
+          },
+          "subtasks": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Totals",
+                "description": "`null` without a subtask the caller may see."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tracking": {
+            "$ref": "#/components/schemas/TimeTracking"
           }
         }
       },
@@ -23707,6 +28324,33 @@
           }
         }
       },
+      "ModuleKind": {
+        "type": "string",
+        "description": "What a module is: one rule of this kind, or a helper (AUT-013).",
+        "enum": [
+          "on-change",
+          "on-schedule",
+          "action",
+          "state-machine",
+          "helper"
+        ]
+      },
+      "ModulePut": {
+        "type": "object",
+        "description": "Writes one module: exactly one rule of this kind, or a helper. Saving is compilation-checked\n(AUT-014); a module of a built-in set keeps its shipped text under a local override (AUT-029).",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ModuleKind"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "MoveAfter": {
         "type": "object",
         "description": "Where to move something in an order: right after another item, or first.",
@@ -24464,6 +29108,44 @@
           }
         }
       },
+      "NewProjectTimeAttribute": {
+        "type": "object",
+        "description": "A list created from a project (TIME-022): global from birth, offered to the project at once.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1–100 characters, one line, without `< > / :`; unique in the instance ignoring case."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewTimeValue"
+            }
+          }
+        }
+      },
+      "NewProjectTimeValue": {
+        "type": "object",
+        "description": "A value of the project's own, added to a list it offers (TIME-018).",
+        "required": [
+          "name",
+          "color"
+        ],
+        "properties": {
+          "color": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A color of the value palette of FLD-044, 0–11."
+          },
+          "name": {
+            "type": "string",
+            "description": "1–100 characters, one line; unique among the project's own values of the list."
+          }
+        }
+      },
       "NewRole": {
         "type": "object",
         "description": "A custom role to create (ACC-054).",
@@ -24484,6 +29166,21 @@
               "$ref": "#/components/schemas/PermissionKey"
             },
             "description": "What it implies is added (ACC-046)."
+          }
+        }
+      },
+      "NewRuleSet": {
+        "type": "object",
+        "required": [
+          "machine_name",
+          "title"
+        ],
+        "properties": {
+          "machine_name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -24558,6 +29255,120 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "NewTimeAttribute": {
+        "type": "object",
+        "description": "A list to create (TIME-019). It is global: a project is offered it afterwards.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1–100 characters, one line, without `< > / :`; unique in the instance ignoring case."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewTimeValue"
+            }
+          }
+        }
+      },
+      "NewTimeEntries": {
+        "type": "object",
+        "description": "The records of one request: all of them or none.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewTimeEntry"
+            },
+            "description": "1–100 records."
+          }
+        }
+      },
+      "NewTimeEntry": {
+        "type": "object",
+        "description": "A record to log (TIME-027, TIME-029).",
+        "required": [
+          "date",
+          "minutes",
+          "type_id",
+          "author_id",
+          "description"
+        ],
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeAttributeValueInput"
+            },
+            "description": "One value per list the project offers."
+          },
+          "author_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Whose time it is: an active account; `null` is the caller. For another person the caller\nneeds `time.create.other`."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The author's calendar day, `YYYY-MM-DD`, of years 1–9999."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Markdown, at most 64 KiB."
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1…1000000000."
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A value of the work type the project offers; `null` without one."
+          }
+        }
+      },
+      "NewTimeValue": {
+        "type": "object",
+        "description": "A value to add to a list (TIME-020).",
+        "required": [
+          "name",
+          "color"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Right after this value; at the end when absent."
+          },
+          "color": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "1–100 characters, one line; unique in the list ignoring case."
           }
         }
       },
@@ -25549,6 +30360,7 @@
                 "can",
                 "subtasks",
                 "parent",
+                "time",
                 "version",
                 "text_version"
               ],
@@ -25651,6 +30463,17 @@
                   "type": "integer",
                   "format": "int64",
                   "description": "Send it with edits of the summary or description (ISS-051)."
+                },
+                "time": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IssueTime",
+                      "description": "Its time tracking with what its subtasks add (TIME-041). Filled in answers about one\nissue: `null` when the project does not track time and the issue has no entry."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "updated_at": {
                   "type": "string",
@@ -26117,6 +30940,217 @@
           }
         }
       },
+      "Page_TimeAttributeSummary": {
+        "type": "object",
+        "description": "One page of a list.",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One list an entry may carry, as the list of all shows it.",
+              "required": [
+                "id",
+                "name",
+                "builtin",
+                "archived",
+                "values",
+                "projects",
+                "version"
+              ],
+              "properties": {
+                "archived": {
+                  "type": "boolean",
+                  "description": "An archived list is offered nowhere; entries keep their values."
+                },
+                "builtin": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TimeAttributeBuiltin"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "projects": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Projects that offer it."
+                },
+                "values": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Values it has, archived ones included."
+                },
+                "version": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Changes with the list and with its values; a change sends the list back with its new one."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_TimeEntry": {
+        "type": "object",
+        "description": "One page of a list.",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A time entry (TIME-014, TIME-027). A deleted one is a placeholder (TIME-033): its author,\nits time and `deleted`; the description is `null`.",
+              "required": [
+                "id",
+                "issue",
+                "author",
+                "creator",
+                "date",
+                "minutes",
+                "kind",
+                "type",
+                "description",
+                "html",
+                "refs",
+                "origin",
+                "created_at",
+                "updated_at",
+                "deleted",
+                "version"
+              ],
+              "properties": {
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeAttributeValue"
+                  }
+                },
+                "author": {
+                  "$ref": "#/components/schemas/UserRef",
+                  "description": "Whose time it is."
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "creator": {
+                  "$ref": "#/components/schemas/UserRef",
+                  "description": "Who logged it."
+                },
+                "date": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "The author's calendar day, `YYYY-MM-DD`."
+                },
+                "deleted": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TimeEntryDeletion"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Markdown; `null` without a description and on a deleted entry."
+                },
+                "html": {
+                  "type": "string",
+                  "description": "The description rendered; empty on a deleted entry."
+                },
+                "id": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "issue": {
+                  "$ref": "#/components/schemas/IssueRef"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/TimeEntryKind"
+                },
+                "minutes": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "origin": {
+                  "$ref": "#/components/schemas/HistoryOrigin"
+                },
+                "refs": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TextRefs",
+                      "description": "What the description refers to; `null` on a deleted entry."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TimeValueRef",
+                      "description": "The type of work; `null` without one."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "`null` until the first edit."
+                },
+                "version": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Send it with edits."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_UserRef": {
         "type": "object",
         "description": "One page of a list.",
@@ -26327,7 +31361,9 @@
           "issue",
           "comment",
           "attachment",
-          "visibility"
+          "visibility",
+          "automation",
+          "time"
         ]
       },
       "PermissionInfo": {
@@ -26408,7 +31444,14 @@
           "comment.delete.any",
           "attachment.create",
           "attachment.update",
-          "attachment.delete"
+          "attachment.delete",
+          "automation.read",
+          "automation.update",
+          "time.create",
+          "time.create.other",
+          "time.read",
+          "time.update.own",
+          "time.update.any"
         ]
       },
       "PermissionOperation": {
@@ -26537,7 +31580,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`set_field`, `tag`, `move`, `link`, `duplicate`, `visibility`, `board`, `star`, `vote`,\n`comment`, `delete`, `clone`."
+            "description": "`set_field`, `tag`, `move`, `link`, `duplicate`, `visibility`, `board`, `star`, `vote`,\n`comment`, `log`, `delete`, `clone`."
           },
           "mode": {
             "type": [
@@ -27331,6 +32374,44 @@
           "service_desk"
         ]
       },
+      "ProjectModuleView": {
+        "type": "object",
+        "description": "One module of a set as the project tab shows it (AUT-025).",
+        "required": [
+          "name",
+          "kind",
+          "enabled",
+          "position",
+          "unmet"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "The project's own toggle; other projects are not affected (AUT-020)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ModuleKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The stored on-change order (AUT-026); null is the default order."
+          },
+          "unmet": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleNeedView"
+            },
+            "description": "What the rule still lacks in this project (AUT-018): the needs-setup badge and its\nreason; empty for a rule that needs nothing."
+          }
+        }
+      },
       "ProjectPatch": {
         "type": "object",
         "description": "Changes of the general settings (PRJ-038, PRJ-039); absent fields stay.",
@@ -27464,6 +32545,95 @@
           }
         }
       },
+      "ProjectRuleSetView": {
+        "type": "object",
+        "description": "One attached set of the project tab.",
+        "required": [
+          "id",
+          "machine_name",
+          "title",
+          "built_in",
+          "modified",
+          "auto_attach",
+          "modules",
+          "updated_at"
+        ],
+        "properties": {
+          "auto_attach": {
+            "type": "boolean"
+          },
+          "built_in": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "machine_name": {
+            "type": "string"
+          },
+          "modified": {
+            "type": "boolean",
+            "description": "A built-in set locally modified (AUT-029): the badge."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectModuleView"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProjectRuleSetsView": {
+        "type": "object",
+        "description": "The «Правила» tab's attached sets with the project's optimistic version.",
+        "required": [
+          "items",
+          "version"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRuleSetView"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProjectTimeValuePatch": {
+        "type": "object",
+        "description": "Changes of a value of the project's own; absent fields stay.",
+        "required": [
+          "name",
+          "color"
+        ],
+        "properties": {
+          "color": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "QueryAssist": {
         "type": "object",
         "description": "Completion for the query bar (QRY-056…QRY-058): the check — tokens and problems for the\nhighlighting and markers — plus the suggestions at the caret.",
@@ -27570,6 +32740,7 @@
           "bad_date",
           "bad_number",
           "not_sortable",
+          "entry_group_op",
           "too_many_sort_keys",
           "deleted_reference",
           "same_field_twice",
@@ -27650,6 +32821,35 @@
           },
           "refs": {
             "$ref": "#/components/schemas/TextRefs"
+          }
+        }
+      },
+      "RestoreAnswer": {
+        "type": "object",
+        "description": "What the restore answered (AUT-029): the ids that went back to their shipped definitions.",
+        "required": [
+          "restored"
+        ],
+        "properties": {
+          "restored": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "RestoreInput": {
+        "type": "object",
+        "description": "The restore request (AUT-029): the sets to reset; an empty list names every modified\nbuilt-in — the «restore all» of the list.",
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -27808,6 +33008,375 @@
           }
         ],
         "description": "Where a role a person holds comes from (ACC-061)."
+      },
+      "RuleLogEntry": {
+        "type": "object",
+        "description": "One line of the rule log (AUT-115).",
+        "required": [
+          "id",
+          "module",
+          "project",
+          "level",
+          "message",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string",
+            "description": "The module the line came from, by name."
+          },
+          "project": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The attached project the rule ran for; absent for a global run."
+          }
+        }
+      },
+      "RuleLogView": {
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleLogEntry"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Set when older lines exist; pass as `cursor` for the next page."
+          }
+        }
+      },
+      "RuleModuleView": {
+        "type": "object",
+        "description": "One module of a set: exactly one rule, or a helper other modules import.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "text",
+          "overridden",
+          "updated_at",
+          "updated_by"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ModuleKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "overridden": {
+            "type": "boolean",
+            "description": "A built-in module with a local text standing over the shipped one (AUT-029)."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleProblem"
+            },
+            "description": "What the last compile of the set found in this module (AUT-014): empty when it\ncompiles; until it is empty the module cannot be enabled or the set attached."
+          },
+          "text": {
+            "type": "string",
+            "description": "The text that runs: the local override of a built-in module when there is one."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "$ref": "#/components/schemas/UserRef",
+            "description": "Who saved the text that runs, the last to change the module (AUT-112)."
+          }
+        }
+      },
+      "RuleNeedView": {
+        "type": "object",
+        "description": "One unmet requirement of a rule in a project (AUT-018): the rule is enabled but inactive\nthere until this stands. `kind` is one of `field`, `value`, `user`, `group`, `project`,\n`issue`, `tag`, `search`, `link`, `time-tracking` (nothing to name: an empty alias); the\nfields carry what each kind looks up. `fixable` marks\nwhat auto-fix can create (AUT-019) — fields, values and link types; the rest is manual.",
+        "required": [
+          "kind",
+          "alias",
+          "name",
+          "field",
+          "field_kind",
+          "multi",
+          "id",
+          "inward",
+          "fixable"
+        ],
+        "properties": {
+          "alias": {
+            "type": "string",
+            "description": "The alias the script declared."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a `value`: the alias of the field it belongs to."
+          },
+          "field_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a `field`: the field kind key, and whether it holds many values."
+          },
+          "fixable": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For an `issue`: the id looked up."
+          },
+          "inward": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a `link`: the inward name, when the type is directed."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "multi": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The real name looked up — a login for users; absent when only the alias was given."
+          }
+        }
+      },
+      "RuleProblem": {
+        "type": "object",
+        "description": "One compile problem of a module (AUT-014): the line where the sandbox could tell, and the\nmessage the editor underlines and the admin list shows.",
+        "required": [
+          "line",
+          "message"
+        ],
+        "properties": {
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The line of the author's text; absent where the check has no position.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "RuleSetList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleSetView"
+            }
+          }
+        }
+      },
+      "RuleSetNeed": {
+        "type": "object",
+        "description": "One project's needs-setup rows for one set: which rules lack what there (AUT-018).",
+        "required": [
+          "project",
+          "module",
+          "unmet"
+        ],
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "project": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unmet": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleNeedView"
+            }
+          }
+        }
+      },
+      "RuleSetPatch": {
+        "type": "object",
+        "description": "Changes of a set; absent fields stay. The auto-attach flag takes the low-level admin right\n(AUT-021), the title the edit right of ACC-043.",
+        "properties": {
+          "auto_attach": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RuleSetProjectPatch": {
+        "type": "object",
+        "description": "The local state of a set in one project: one module's toggle (AUT-020) or the stored order of\nthe on-change modules (AUT-026) — one change per request.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "module": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The module to toggle."
+          },
+          "order": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Every on-change module of the set by name, in the new order."
+          }
+        }
+      },
+      "RuleSetView": {
+        "type": "object",
+        "description": "A rule set with its modules inlined (§5.1).",
+        "required": [
+          "id",
+          "machine_name",
+          "title",
+          "built_in",
+          "modified",
+          "auto_attach",
+          "settings",
+          "modules",
+          "attached",
+          "needs",
+          "can_update",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "attached": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The projects the set is attached to."
+          },
+          "auto_attach": {
+            "type": "boolean",
+            "description": "Attaches the set to every new project automatically (AUT-021)."
+          },
+          "built_in": {
+            "type": "boolean",
+            "description": "A shipped set, defined in code and seeded at startup (AUT-029)."
+          },
+          "can_update": {
+            "type": "boolean",
+            "description": "The caller may edit, delete and upload over this set (ACC-043)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "machine_name": {
+            "type": "string"
+          },
+          "modified": {
+            "type": "boolean",
+            "description": "A built-in set locally modified: its effective definition no longer matches the shipped\none, so an upgrade will not rewrite it."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleModuleView"
+            }
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleSetNeed"
+            },
+            "description": "What the set's rules still lack per attached project (AUT-018): the badge and its\nreasons."
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingDecl"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "RuleView": {
         "type": "object",
@@ -28190,6 +33759,106 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SettingDecl": {
+        "type": "object",
+        "description": "One declared setting of a set (AUT-054).",
+        "required": [
+          "key",
+          "scope",
+          "type",
+          "secret"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SettingScope",
+            "description": "Whether the value lives once for the whole instance or once per attached project."
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Write-only: never read back, injected by the host into the scripts' calls."
+          },
+          "type": {
+            "type": "string",
+            "description": "`string`, `number` or `boolean`."
+          }
+        }
+      },
+      "SettingInput": {
+        "type": "object",
+        "description": "One setting to write: a plain value, or a secret to seal.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {}
+        }
+      },
+      "SettingScope": {
+        "type": "string",
+        "enum": [
+          "global",
+          "project"
+        ]
+      },
+      "SettingValue": {
+        "type": "object",
+        "description": "One setting as it answers: the value, or only the fact that a secret is set (AUT-054).",
+        "required": [
+          "key",
+          "secret_set"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "secret_set": {
+            "type": "boolean"
+          },
+          "value": {
+            "description": "Absent for a secret: a secret is write-only."
+          }
+        }
+      },
+      "SettingsPut": {
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingInput"
+            }
+          }
+        }
+      },
+      "SettingsView": {
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingValue"
+            }
           }
         }
       },
@@ -28652,6 +34321,7 @@
         "description": "What a suggestion is about; clients label and order by it.",
         "enum": [
           "command",
+          "action",
           "attribute",
           "value",
           "link",
@@ -28893,6 +34563,969 @@
           }
         }
       },
+      "TimeAbilities": {
+        "type": "object",
+        "description": "What the person may do with the time entries of a project.",
+        "required": [
+          "log",
+          "log_for_others",
+          "read",
+          "edit_own",
+          "edit_any"
+        ],
+        "properties": {
+          "edit_any": {
+            "type": "boolean",
+            "description": "Edit and delete other people's entries."
+          },
+          "edit_own": {
+            "type": "boolean",
+            "description": "Edit and delete one's own entries."
+          },
+          "log": {
+            "type": "boolean",
+            "description": "Log entries for oneself."
+          },
+          "log_for_others": {
+            "type": "boolean",
+            "description": "Log entries for other people."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Read the entries of other people; one's own need only `log`."
+          }
+        }
+      },
+      "TimeAttribute": {
+        "type": "object",
+        "description": "One list with its values and the projects that offer it.",
+        "required": [
+          "id",
+          "name",
+          "builtin",
+          "archived",
+          "values",
+          "projects",
+          "version"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "An archived list is offered nowhere; entries keep their values."
+          },
+          "builtin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimeAttributeBuiltin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRef"
+            },
+            "description": "The projects that offer it."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeValue"
+            },
+            "description": "Its values in their order, archived ones included."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Changes with the list and with its values; a change sends the list back with its new one."
+          }
+        }
+      },
+      "TimeAttributeBuiltin": {
+        "type": "string",
+        "description": "The lists that are built in.",
+        "enum": [
+          "work_type"
+        ]
+      },
+      "TimeAttributePatch": {
+        "type": "object",
+        "description": "A new name for a list.",
+        "required": [
+          "name",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version the change was made on."
+          }
+        }
+      },
+      "TimeAttributeProjects": {
+        "type": "object",
+        "description": "The projects that offer a list from now on.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "TimeAttributeRef": {
+        "type": "object",
+        "description": "A list as an entry names it.",
+        "required": [
+          "id",
+          "name",
+          "builtin"
+        ],
+        "properties": {
+          "builtin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimeAttributeBuiltin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "TimeAttributeSummary": {
+        "type": "object",
+        "description": "One list an entry may carry, as the list of all shows it.",
+        "required": [
+          "id",
+          "name",
+          "builtin",
+          "archived",
+          "values",
+          "projects",
+          "version"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "An archived list is offered nowhere; entries keep their values."
+          },
+          "builtin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimeAttributeBuiltin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Projects that offer it."
+          },
+          "values": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Values it has, archived ones included."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Changes with the list and with its values; a change sends the list back with its new one."
+          }
+        }
+      },
+      "TimeAttributeValue": {
+        "type": "object",
+        "description": "A list an entry carries, with its value.",
+        "required": [
+          "attribute",
+          "value"
+        ],
+        "properties": {
+          "attribute": {
+            "$ref": "#/components/schemas/TimeAttributeRef"
+          },
+          "value": {
+            "$ref": "#/components/schemas/TimeValueRef"
+          }
+        }
+      },
+      "TimeAttributeValueInput": {
+        "type": "object",
+        "description": "A value a record of the log-time form carries.",
+        "required": [
+          "attribute_id",
+          "value_id"
+        ],
+        "properties": {
+          "attribute_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "value_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TimeAttributesPatch": {
+        "type": "object",
+        "description": "The lists to offer to a project, and to stop offering it (TIME-023, TIME-024).",
+        "properties": {
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "TimeBalance": {
+        "type": "object",
+        "description": "What a spent field holds in a project before it becomes computed (TIME-011).",
+        "required": [
+          "issues",
+          "minutes"
+        ],
+        "properties": {
+          "issues": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Issues that hold a value."
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their minutes together."
+          }
+        }
+      },
+      "TimeEntry": {
+        "type": "object",
+        "description": "A time entry (TIME-014, TIME-027). A deleted one is a placeholder (TIME-033): its author,\nits time and `deleted`; the description is `null`.",
+        "required": [
+          "id",
+          "issue",
+          "author",
+          "creator",
+          "date",
+          "minutes",
+          "kind",
+          "type",
+          "description",
+          "html",
+          "refs",
+          "origin",
+          "created_at",
+          "updated_at",
+          "deleted",
+          "version"
+        ],
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeAttributeValue"
+            }
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserRef",
+            "description": "Whose time it is."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/UserRef",
+            "description": "Who logged it."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The author's calendar day, `YYYY-MM-DD`."
+          },
+          "deleted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimeEntryDeletion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Markdown; `null` without a description and on a deleted entry."
+          },
+          "html": {
+            "type": "string",
+            "description": "The description rendered; empty on a deleted entry."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/IssueRef"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TimeEntryKind"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/HistoryOrigin"
+          },
+          "refs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextRefs",
+                "description": "What the description refers to; `null` on a deleted entry."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimeValueRef",
+                "description": "The type of work; `null` without one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null` until the first edit."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Send it with edits."
+          }
+        }
+      },
+      "TimeEntryBatch": {
+        "type": "object",
+        "description": "The entries a `batch` found, in the order of their ids; an unknown or unseen one is left out.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeEntry"
+            }
+          }
+        }
+      },
+      "TimeEntryDeletion": {
+        "type": "object",
+        "description": "The deletion of an entry.",
+        "required": [
+          "at",
+          "by"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TimeEntryDraft": {
+        "type": "object",
+        "description": "The caller's draft of the log-time form on an issue: one per person and issue.",
+        "required": [
+          "id",
+          "issue",
+          "records",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeEntryDraftRecord"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TimeEntryDraftInput": {
+        "type": "object",
+        "description": "The records of a draft of the log-time form.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeEntryDraftRecord"
+            },
+            "description": "At most 100."
+          }
+        }
+      },
+      "TimeEntryDraftRecord": {
+        "type": "object",
+        "description": "One record of the log-time form as a draft keeps it: any field may be missing.",
+        "required": [
+          "date",
+          "minutes",
+          "type_id",
+          "author_id",
+          "description"
+        ],
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeAttributeValueInput"
+            }
+          },
+          "author_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "TimeEntryIds": {
+        "type": "object",
+        "description": "The entries a `batch` reads.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "1–100 ids."
+          }
+        }
+      },
+      "TimeEntryItem": {
+        "type": "object",
+        "description": "A time entry in the stream, at its logging (TIME-034). A deleted entry is a placeholder.",
+        "required": [
+          "id",
+          "at",
+          "entry"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/TimeEntry"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The record's ID: a cursor of the stream."
+          }
+        }
+      },
+      "TimeEntryKind": {
+        "type": "string",
+        "description": "Why an entry is there.",
+        "enum": [
+          "work",
+          "balance"
+        ]
+      },
+      "TimeEntryPatch": {
+        "type": "object",
+        "description": "Changes of an entry (TIME-029, TIME-032); an absent field stays, `null` clears the type or\nthe description.",
+        "required": [
+          "issue_id",
+          "author_id",
+          "date",
+          "minutes",
+          "attributes",
+          "version"
+        ],
+        "properties": {
+          "attributes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TimeAttributeValueInput"
+            }
+          },
+          "author_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Another issue the entry moves to; the entry takes its project's lists."
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "type_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version the edit started from: a stale one is refused."
+          }
+        }
+      },
+      "TimeOffered": {
+        "type": "object",
+        "description": "A list the project offers, with the values a new entry may carry (TIME-018).",
+        "required": [
+          "attribute",
+          "values"
+        ],
+        "properties": {
+          "attribute": {
+            "$ref": "#/components/schemas/TimeAttributeRef"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeValue"
+            },
+            "description": "The global values the project did not switch off, in their order, then its own."
+          }
+        }
+      },
+      "TimePurgeImpact": {
+        "type": "object",
+        "description": "What deleting a list, or one of its values, takes off the entries (TIME-021, TIME-025).",
+        "required": [
+          "entries",
+          "projects"
+        ],
+        "properties": {
+          "entries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries that lose a value, or their type."
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The projects these entries are in."
+          }
+        }
+      },
+      "TimeSetupJob": {
+        "type": "object",
+        "description": "The job that converts a project for tracking while it has not finished (TIME-011).",
+        "required": [
+          "id",
+          "state",
+          "progress",
+          "cancel_requested"
+        ],
+        "properties": {
+          "cancel_requested": {
+            "type": "boolean",
+            "description": "Whether someone asked the running job to stop."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/JobProgress"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AdminJobState"
+          }
+        }
+      },
+      "TimeTracking": {
+        "type": "object",
+        "description": "Tracking as a project sets it (TIME-009…TIME-013).",
+        "required": [
+          "enabled",
+          "estimation_field_id",
+          "spent_field_id"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "estimation_field_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the spent time is compared with; `None`: tracking without estimates (TIME-013)."
+          },
+          "spent_field_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The field computed from the entries; `None`: logging pauses until one is chosen."
+          }
+        }
+      },
+      "TimeTrackingPatch": {
+        "type": "object",
+        "description": "Changes of the settings (TIME-009…TIME-013); an absent field stays as it is, `null` clears\na slot.",
+        "required": [
+          "enabled",
+          "version"
+        ],
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "estimation_field_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "spent_field_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the project the change was made on."
+          }
+        }
+      },
+      "TimeTrackingView": {
+        "type": "object",
+        "description": "What the project tab and the log dialog load: the settings, the lists the project offers and\nthe caller's abilities.",
+        "required": [
+          "tracking",
+          "setup_job",
+          "attributes",
+          "available",
+          "can",
+          "version"
+        ],
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeOffered"
+            },
+            "description": "The lists the project offers, each with the values a new entry may carry."
+          },
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeAttributeRef"
+            },
+            "description": "The lists of the instance the project does not offer yet, by name (TIME-023)."
+          },
+          "can": {
+            "$ref": "#/components/schemas/TimeAbilities"
+          },
+          "setup_job": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimeSetupJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tracking": {
+            "$ref": "#/components/schemas/TimeTracking"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The project's version, which a change sends back."
+          }
+        }
+      },
+      "TimeValue": {
+        "type": "object",
+        "description": "A value of a list.",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "An archived value is offered nowhere; entries keep it."
+          },
+          "color": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A color of the value palette of FLD-044, 0–11."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "TimeValueMove": {
+        "type": "object",
+        "description": "Where to move a value of a list.",
+        "required": [
+          "value_id",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` moves it first."
+          },
+          "value_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TimeValuePatch": {
+        "type": "object",
+        "description": "Changes of a value; absent fields stay.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "color": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the list the change was made on: every change of a value is a change of\nthe list."
+          }
+        }
+      },
+      "TimeValueRef": {
+        "type": "object",
+        "description": "A value of a list as an entry carries it.",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "An archived value is offered nowhere; the entry keeps it."
+          },
+          "color": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A color of the value palette of FLD-044, 0–11."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "TimeValuesSwitch": {
+        "type": "object",
+        "description": "The global values of a list the project switches on and off (TIME-018).",
+        "properties": {
+          "off": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "on": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
       "TokenClass": {
         "type": "string",
         "enum": [
@@ -28914,6 +35547,40 @@
           "admin.read",
           "admin.write"
         ]
+      },
+      "Totals": {
+        "type": "object",
+        "description": "What an issue and its visible subtasks hold together, in minutes (TIME-041).",
+        "required": [
+          "estimation",
+          "spent",
+          "remaining",
+          "underestimation"
+        ],
+        "properties": {
+          "estimation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` when neither the issue nor a visible subtask holds an estimation."
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The estimation minus the spent time of unresolved issues, never below zero."
+          },
+          "spent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "underestimation": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The spent time beyond the estimation, never below zero."
+          }
+        }
       },
       "TruncatedCell": {
         "type": "object",
@@ -29427,21 +36094,38 @@
       },
       "WorkSchedule": {
         "type": "object",
-        "description": "The work day and week durations are counted in: `1d` is a work day, `1w` a work week.",
+        "description": "The work schedule durations are read and shown in (TIME-001…TIME-003): `1d` is a work day,\n`1w` a work week.",
         "required": [
           "day_minutes",
-          "week_days"
+          "week_days",
+          "days",
+          "week_start"
         ],
         "properties": {
           "day_minutes": {
             "type": "integer",
             "format": "int64",
-            "description": "Minutes in a work day."
+            "description": "Minutes in a work day, 30–1440."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The working days of the week, ascending: 1 is Monday, 7 is Sunday."
           },
           "week_days": {
             "type": "integer",
             "format": "int64",
             "description": "Work days in a week."
+          },
+          "week_start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The day a week starts on: 1 is Monday, 7 is Sunday.",
+            "minimum": 0
           }
         }
       }
@@ -29516,6 +36200,14 @@
     {
       "name": "content",
       "description": "Rich text: previews of Markdown"
+    },
+    {
+      "name": "automation",
+      "description": "Rule sets: the automation packages and their modules"
+    },
+    {
+      "name": "time",
+      "description": "Time tracking: the lists a time entry may carry, and tracking as each project sets it"
     }
   ]
 }

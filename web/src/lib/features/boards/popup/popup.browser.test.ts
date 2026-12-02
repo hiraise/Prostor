@@ -24,14 +24,15 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(() => Promise.resolve()) }));
 async function expectNewIssueOn(draft: number): Promise<void> {
   if (isPhone()) {
     await vi.waitFor(() => {
-      expect(vi.mocked(goto)).toHaveBeenCalledWith(`/issues/new?draft=${String(draft)}`);
+      expect(vi.mocked(goto)).toHaveBeenCalledWith(`/issues/new?draft=${String(draft)}&stay=1`);
     });
     return;
   }
   await vi.waitFor(() => {
     expect(newIssueDialog.open).toBe(true);
   });
-  expect(newIssueDialog.target).toEqual({ draft });
+  // `stay`: «Создать» keeps the person on the board (owner, 2026-12-01).
+  expect(newIssueDialog.target).toEqual({ draft, stay: true });
   newIssueDialog.open = false;
 }
 
@@ -110,6 +111,18 @@ describe('BRD-079: the issue popup', () => {
         bottom - parseFloat(getComputedStyle(body).paddingBottom),
         0,
       );
+      // As tall as the new-issue dialog: the 44rem of content, the body's padding, the border
+      // (D-082) — once the dialog's short opening scale is over.
+      await Promise.all(
+        popup
+          .element()
+          .getAnimations()
+          .map((one) => one.finished.catch(() => undefined)),
+      );
+      expect(popup.element().getBoundingClientRect().height).toBeCloseTo(
+        Math.min(738, innerHeight - 64),
+        0,
+      );
     }
     await expectAccessible(popup.element());
     await userEvent.keyboard('{Escape}');
@@ -129,6 +142,34 @@ describe('BRD-079: the issue popup', () => {
     const commands = screen.getByRole('dialog', { name: 'Commands' });
     await expect.element(commands).toBeVisible();
     await expect.element(commands.getByRole('combobox', { name: 'Command' })).toBeVisible();
+  });
+
+  it('«Ещё» → «Удалить» deletes the issue, closes the popup and stays on the board (ISS-028)', async () => {
+    server({
+      'GET /issues/101/page': {
+        body: issuePage(fullIssue({ ...LOGIN, can: { ...LOGIN.can, delete: true } })),
+      },
+      'DELETE /issues/101': { status: 204 },
+    });
+    const screen = await render(BoardPage, { board: board() });
+    const card = screen.getByRole('link', { name: 'WEB-101' });
+    await card.click();
+    const popup = screen.getByRole('dialog', { name: 'WEB-101 Login form' });
+    await expect
+      .element(popup.getByRole('heading', { name: 'Login form', level: 1 }))
+      .toBeVisible();
+    await popup.getByRole('button', { name: 'More' }).click();
+    await screen.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    const confirm = screen.getByRole('dialog', { name: 'Delete WEB-101?' });
+    await confirm.getByRole('button', { name: 'Delete issue' }).click();
+    await expect.element(confirm).not.toBeInTheDocument();
+    // The popup closes, its card is gone with the toast said, and nobody left for the issues.
+    await expect.element(popup).not.toBeInTheDocument();
+    await expect.element(card).not.toBeInTheDocument();
+    expect(toasts.items.at(-1)?.message).toBe('WEB-101 deleted');
+    expect(vi.mocked(goto).mock.calls.some(([href]) => String(href).startsWith('/issues'))).toBe(
+      false,
+    );
   });
 
   it('the `issue` param of the address reopens the card after a reload (2026-11-15)', async () => {

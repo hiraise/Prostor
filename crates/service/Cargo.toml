@@ -11,6 +11,7 @@ prostor-domain.workspace = true
 prostor-files.workspace = true
 prostor-markup.workspace = true
 prostor-query.workspace = true
+prostor-script.workspace = true
 prostor-store.workspace = true
 sqlx.workspace = true
 serde_json.workspace = true
@@ -35,6 +36,7 @@ http-body-util.workspace = true
 hyper-util.workspace = true
 hyper-rustls.workspace = true
 rustls.workspace = true
+zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 prostor-testkit.workspace = true

@@ -1,10 +1,10 @@
 // The administration area end to end (step 1.1): an administrator creates an account, a group
 // with a role and adds the account to it; the new person chooses their own password at the first
 // sign-in and gets what the group gives. Runs on a desktop and on a phone. Step 1.11 adds the
-// capabilities screen, the jobs page and the boards of a field.
+// capabilities screen, the jobs page and the boards of a field; step 2.3d-1 the rule sets page.
 import { expect, test } from '@playwright/test';
 
-import type { PageField, Project } from '../src/lib/api/schema.gen.ts';
+import type { PageField, Project, RuleSetView } from '../src/lib/api/schema.gen.ts';
 
 import { ADMIN } from './accounts.ts';
 import { signIn } from './issues.ts';
@@ -136,4 +136,97 @@ test('ACC-064, ADM-031, BRD-022: a capability save, the jobs page, a field’s b
     .filter({ hasText: `Kanban ${stamp}` });
   await expect(boardRow.getByRole('link', { name: `Kanban ${stamp}` })).toBeVisible();
   await expect(boardRow.getByText('columns')).toBeVisible();
+});
+
+test('AUT-018, AUT-019, AUT-020, AUT-024, AUT-030: the rule sets page', async ({
+  page,
+}, testInfo) => {
+  const phone = testInfo.project.name === 'phone';
+  const stamp = `${phone ? 'P' : 'D'}${String(Date.now()).slice(-6)}`;
+  const projectName = `Autopilot ${stamp}`;
+  const title = `Watch urgency ${stamp}`;
+  await signIn(page);
+
+  // A blank project, and a set whose rule needs a field the project lacks.
+  // The field is the same for both profiles: the second one to fix the need reuses what the
+  // first created (AUT-019, the backlog of 2.3d-1).
+  const api = page.request;
+  const madeProject = await api.post('/api/v1/projects', {
+    data: { name: projectName, key: `A${stamp}`, template: 'blank' },
+  });
+  expect(madeProject.ok()).toBeTruthy();
+  const made = await api.post('/api/v1/rule-sets', {
+    data: { machine_name: `watch-${stamp.toLowerCase()}`, title },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const set = (await made.json()) as RuleSetView;
+  const saved = await api.put(`/api/v1/rule-sets/${String(set.id)}/modules/watch`, {
+    data: {
+      kind: 'on-change',
+      text: `import { onChange } from 'prostor';
+export default onChange({
+  title: 'Needs a field',
+  requirements: { fields: [{ alias: 'urgency', name: 'Urgency', kind: 'enum' }] },
+  run(ctx) { console.log('ran with', ctx.issue.get('urgency')); },
+});
+`,
+    },
+  });
+  expect(saved.ok()).toBeTruthy();
+
+  // AUT-024: the list; a row's name opens the details panel.
+  await page.goto('/admin/automation');
+  await expect(page.getByRole('heading', { level: 1, name: 'Automation' })).toBeVisible();
+  const nameButton = page.getByRole('button', { name: title, exact: true });
+  const row = page.getByRole('listitem').filter({ has: nameButton });
+  await expect(row.getByText('Not attached to a project')).toBeVisible();
+
+  // AUT-020: attach from the details panel.
+  await nameButton.click();
+  const panel = page.getByRole('dialog', { name: title });
+  await panel.getByRole('button', { name: 'Attach projects' }).click();
+  await panel.getByLabel(/^Find a project/).fill(projectName);
+  await panel.getByRole('checkbox', { name: new RegExp(projectName) }).check();
+  await panel.getByRole('button', { name: 'Attach', exact: true }).click();
+  await expect(panel.getByText('The rule set is attached', { exact: true })).toBeVisible();
+
+  // AUT-018: the badge and its reason; AUT-019: the fix creates what the rule lacks.
+  const projectsPage = panel.getByRole('tabpanel', { name: 'Projects' });
+  await expect(projectsPage.getByText(`Needs setup: Field “Urgency”`)).toBeVisible();
+  await panel.getByRole('button', { name: 'Fix everything' }).click();
+  const fix = page.getByRole('dialog', { name: 'Set up the rule set' });
+  await expect(fix.getByRole('checkbox', { name: `Field “Urgency”` })).toBeChecked();
+  await fix.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(fix).toBeHidden();
+  await expect(panel.getByText('Setup created')).toBeVisible();
+  await expect(panel.getByText('Needs setup', { exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(panel).toBeHidden();
+  await expect(row.getByText(/^Projects:/)).toBeVisible();
+
+  // AUT-030: the package of a set downloads, and its upload replaces the set of the same name.
+  await row.getByRole('checkbox').check();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toMatch(/\.zip$/);
+  const path = await file.path();
+  if (!path) throw new Error('the downloaded package has no file');
+  const renamed = await api.patch(`/api/v1/rule-sets/${String(set.id)}`, {
+    data: { title: `${title} renamed` },
+  });
+  expect(renamed.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByRole('button', { name: `${title} renamed`, exact: true })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(path);
+  await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `${title} renamed`, exact: true })).toHaveCount(0);
+
+  // AUT-020: detach.
+  await nameButton.click();
+  await panel.getByRole('button', { name: 'Detach', exact: true }).click();
+  await expect(panel.getByText('The rule set is detached', { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(panel).toBeHidden();
+  await expect(row.getByText('Not attached to a project')).toBeVisible();
 });

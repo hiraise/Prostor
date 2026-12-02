@@ -195,3 +195,21 @@ pub async fn count_for_user(pool: &PgPool, user: UserId) -> Result<i64, sqlx::Er
     .fetch_one(pool)
     .await
 }
+
+/// Whether an account was seen within the window: any of its sessions was (AUT-044's
+/// `online`, five minutes).
+pub async fn online(
+    db: impl sqlx::PgExecutor<'_>,
+    user: UserId,
+    within: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"select exists(
+            select 1 from sessions where user_id = $1 and last_seen_at >= $2
+        ) as "online!""#,
+        user,
+        within,
+    )
+    .fetch_one(db)
+    .await
+}

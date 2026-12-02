@@ -10,9 +10,11 @@ use std::collections::{HashMap, HashSet};
 use prostor_domain::access::Access;
 use prostor_domain::fields::FieldKind;
 use prostor_domain::search::dates::Clock;
+use prostor_domain::settings::Language;
+use prostor_domain::time::attributes::WORK_TYPE;
 use prostor_domain::{FieldId, IssueId, ProjectId, TagId};
 use prostor_query::completion::{
-    self, Candidate, CommandContext, Group, Place, QueryContext, Suggestion,
+    self, Candidate, CommandContext, Group, LogPart, Place, QueryContext, Suggestion,
 };
 use prostor_query::words::{self, Kind};
 use prostor_store::PgPool;
@@ -37,6 +39,8 @@ pub struct CommandAssist {
     pub hide_resolved: bool,
     /// Markdown the `comment` command attaches; the preview says when it is missing.
     pub comment: Option<String>,
+    /// The value the line's action word asked for (AUT-009), when the dialog has it already.
+    pub action_input: Option<serde_json::Value>,
     pub time_zone: Option<String>,
 }
 
@@ -77,11 +81,13 @@ fn mode_of(operation: &commands::Operation) -> Option<&'static str> {
             Mode::Add => Some("add"),
             Mode::Remove => Some("remove"),
         },
-        Operation::Move { .. }
-        | Operation::Duplicate { .. }
+        Operation::Action { .. }
         | Operation::Comment
+        | Operation::Clone
         | Operation::Delete
-        | Operation::Clone => None,
+        | Operation::Duplicate { .. }
+        | Operation::Log(_)
+        | Operation::Move { .. } => None,
     }
 }
 
@@ -146,6 +152,7 @@ pub async fn commands(
         text: input.text.clone(),
         issues: input.issues.clone(),
         comment: input.comment.clone(),
+        action_input: input.action_input.clone(),
         time_zone: input.time_zone.clone(),
         ..ApplyInput::default()
     };
@@ -154,6 +161,21 @@ pub async fn commands(
         crate::commands::resolve::resolve(&mut conn, &input.text, &names, actor, &apply, &clock)
             .await?;
     let (context, place) = completion::command_site(&input.text, input.caret, &names.parser);
+    // The examples of a duration are in the instance language's letters (step 2.4 plan §11).
+    let language = match context {
+        CommandContext::Log {
+            part: LogPart::Duration,
+        } => Some(crate::rules::instance_language(&mut conn).await?),
+        _ => None,
+    };
+    // AUT-007/CMD-022: the action words' guards run only where the words are offered — a
+    // command start, or after the `action` prefix — never on the other keystrokes.
+    let allowed = match context {
+        CommandContext::Start | CommandContext::Word { key: "action" } => {
+            allowed_actions(pool, &mut conn, actor, input, &names).await?
+        }
+        _ => None,
+    };
     let presence = load_presence(&mut conn, actor, &input.issues).await?;
     // The person's lately applied lines (CMD-030): the `recent` group, above everything else a
     // fresh command could start from.
@@ -163,10 +185,23 @@ pub async fn commands(
         prostor_store::command_history::KEEP as i64,
     )
     .await?;
-    let candidates = if let CommandContext::LinkTarget = context {
-        issue_candidates(pool, actor, input, &place).await?
-    } else {
-        command_candidates(&names, actor, &context, &clock, presence.as_ref(), &recents)
+    let candidates = match (&context, language) {
+        (
+            CommandContext::Log {
+                part: LogPart::Duration,
+            },
+            Some(language),
+        ) => duration_examples(language),
+        (CommandContext::LinkTarget, _) => issue_candidates(pool, actor, input, &place).await?,
+        _ => command_candidates(
+            &names,
+            actor,
+            &context,
+            &clock,
+            presence.as_ref(),
+            &recents,
+            allowed.as_ref(),
+        ),
     };
     Ok(CommandAssistAnswer {
         marks: marks_of(&plan, &names, presence.as_ref()),
@@ -292,6 +327,7 @@ fn command_candidates(
     clock: &Clock,
     presence: Option<&Presence>,
     recents: &[String],
+    allowed: Option<&std::collections::BTreeMap<i64, bool>>,
 ) -> Vec<Candidate> {
     let mut out = Vec::new();
     match context {
@@ -300,6 +336,7 @@ fn command_candidates(
                 out.push(Candidate::new(line.trim(), Group::Recent));
             }
             command_words(&mut out);
+            actions(names, allowed, false, &mut out);
             attributes(names, &mut out);
             links(names, &mut out);
             values(names, presence, false, &mut out);
@@ -321,6 +358,7 @@ fn command_candidates(
                 groups(names, &mut out);
             }
             "board" => boards(names, &mut out),
+            "action" => actions(names, allowed, true, &mut out),
             _ => {}
         },
         CommandContext::AddRemove { .. } => {
@@ -347,6 +385,13 @@ fn command_candidates(
                 &mut out,
             );
         }
+        CommandContext::Log { part } => match part {
+            // The examples are the caller's, who knows the instance language.
+            LogPart::Duration => {}
+            LogPart::Parts => log_parts(names, &mut out),
+            LogPart::Type => log_types(names, &mut out),
+            LogPart::Date => dates(clock, &mut out),
+        },
         CommandContext::LinkTarget => {}
     }
     out
@@ -453,11 +498,23 @@ fn query_candidates(
                         }
                     }
                 }
+                "entry" | "overrun" => {
+                    for word in words::VOCABULARY
+                        .iter()
+                        .filter(|w| matches!(w.key, "any" | "none"))
+                    {
+                        for form in completion::offered_forms(word) {
+                            out.push(Candidate::new(form, Group::Keyword));
+                        }
+                    }
+                }
                 _ => {}
             },
             None => {
                 for field in names.fields_named(folded) {
-                    if !prostor_domain::issues::values::editable(field.builtin.as_deref()) {
+                    if !prostor_domain::issues::values::editable(field.builtin.as_deref())
+                        || field.attachments.iter().all(|a| a.computed)
+                    {
                         continue;
                     }
                     let tier = if field_in(field, implied) { 0 } else { 1 };
@@ -509,6 +566,22 @@ fn query_candidates(
                 }
             }
         }
+        // Inside `запись (…)`: the entry's own names, then the lists of the projects (step 2.4
+        // plan §10).
+        QueryContext::EntryNames => {
+            entry_group_names(&mut out);
+            for attribute in entry_attributes(names, implied) {
+                out.push(Candidate::new(&attribute.display, Group::Attribute));
+            }
+        }
+        QueryContext::EntryValues { folded, builtin } => match *builtin {
+            Some("reporter") => users(names, viewer, None, None, &mut out),
+            Some("date") => dates(clock, &mut out),
+            Some("type") => entry_values(names, implied, "work_type", &mut out),
+            // Free text.
+            Some(_) => {}
+            None => entry_values(names, implied, folded, &mut out),
+        },
     }
     out
 }
@@ -599,6 +672,84 @@ async fn load_presence(
 
 /// The command words in both languages (plan §3): every [`Kind::Command`] entry, and the query
 /// words that double as command words (`tag`, `board`, `project`).
+/// What the action words' guards say (AUT-007): with exactly one issue targeted, its guards
+/// answer, and only the words they allow are offered; a selection or a query spans issues the
+/// guards judge one by one at apply, so there every word shows. Nothing asked when the
+/// projects attach no action at all — the common case stays one comparison.
+async fn allowed_actions(
+    pool: &PgPool,
+    conn: &mut PgConnection,
+    actor: &Access,
+    input: &CommandAssist,
+    names: &dictionary::Names,
+) -> Result<Option<std::collections::BTreeMap<i64, bool>>> {
+    if names.actions.is_empty() || input.issues.len() != 1 {
+        return Ok(None);
+    }
+    let found = prostor_store::issues::get_many(&mut *conn, &input.issues).await?;
+    let Some(issue) = found.first() else {
+        return Ok(None);
+    };
+    Ok(Some(
+        crate::automation::action::guards(pool, actor, issue.project_id, issue.id).await?,
+    ))
+}
+
+/// The action words of the dictionary (CMD-022), described by their titles and what they ask
+/// for; the guard answers of a single targeted issue filter them.
+fn actions(
+    names: &Names,
+    allowed: Option<&std::collections::BTreeMap<i64, bool>>,
+    after_prefix: bool,
+    out: &mut Vec<Candidate>,
+) {
+    for attached in &names.actions {
+        if let Some(allowed) = allowed
+            && !allowed.get(&attached.rule.module).copied().unwrap_or(false)
+        {
+            continue;
+        }
+        let described = match &attached.input {
+            Some(asked) => format!("{} — asks for a {}", attached.title, asked.kind),
+            None => attached.title.clone(),
+        };
+        let insert = if after_prefix {
+            attached.word.clone()
+        } else {
+            offered_word(names, &attached.word)
+        };
+        out.push(Candidate::new(&insert, Group::Action).described(&described));
+    }
+}
+
+/// What the completion inserts for an action word at a command start (CMD-022): the bare word,
+/// unless the projects' vocabulary already owns it — a tag, a value, an account or a command
+/// word of the same name keeps its meaning bare — in which case the `action` prefix, the form
+/// that then runs. What is inserted is what the preview shows.
+fn offered_word(names: &Names, word: &str) -> String {
+    let folded = words::fold(word);
+    let parser = &names.parser;
+    let taken = parser.attributes.contains(&folded)
+        || parser
+            .values
+            .values()
+            .any(|values| values.contains(&folded))
+        || parser.links.contains(&folded)
+        || parser.projects.contains(&folded)
+        || parser.tags.contains(&folded)
+        || parser.users.contains(&folded)
+        || parser.groups.contains(&folded)
+        || parser.boards.contains(&folded)
+        || parser.sprints.contains(&folded)
+        || parser.special.contains(&folded)
+        || words::command_word(&folded).is_some();
+    if taken {
+        format!("action {word}")
+    } else {
+        word.to_owned()
+    }
+}
+
 fn command_words(out: &mut Vec<Candidate>) {
     for word in words::VOCABULARY.iter().filter(|w| w.kind == Kind::Command) {
         for form in completion::offered_forms(word) {
@@ -650,6 +801,58 @@ fn attributes_multi(names: &Names, out: &mut Vec<Candidate>) {
     for field in &names.fields {
         if field.multi {
             out.push(Candidate::new(&field.name, Group::Attribute));
+        }
+    }
+}
+
+/// The four names of an entry inside `запись (…)`, in both languages; there `author` reads
+/// better than the query word `reporter` it is.
+fn entry_group_names(out: &mut Vec<Candidate>) {
+    for (key, english) in [
+        ("reporter", "author"),
+        ("date", "date"),
+        ("type", "type"),
+        ("text", "text"),
+    ] {
+        let Some(word) = words::VOCABULARY.iter().find(|w| w.key == key) else {
+            continue;
+        };
+        out.push(Candidate::new(english, Group::Attribute));
+        for form in word.russian {
+            out.push(Candidate::new(*form, Group::Attribute));
+        }
+    }
+}
+
+/// The entry attributes attached to a project the query implies — every one when it implies
+/// none (step 2.4 plan §10).
+fn entry_attributes<'a>(
+    names: &'a Names,
+    implied: &[ProjectId],
+) -> impl Iterator<Item = &'a dictionary::NamedTimeAttribute> {
+    names
+        .time_attributes
+        .iter()
+        .filter(move |a| implied.is_empty() || a.projects.iter().any(|p| implied.contains(p)))
+}
+
+/// The values of the entry attribute `folded` names — the built-in work type by its key —
+/// that a project of the query offers, then `нет`.
+fn entry_values(names: &Names, implied: &[ProjectId], folded: &str, out: &mut Vec<Candidate>) {
+    let found = entry_attributes(names, implied)
+        .find(|a| a.name == *folded || a.builtin.as_deref() == Some(folded));
+    let Some(attribute) = found else {
+        return;
+    };
+    for value in &attribute.values {
+        if !implied.is_empty() && !value.projects.iter().any(|p| implied.contains(p)) {
+            continue;
+        }
+        out.push(Candidate::new(&value.display, Group::Value).described(&attribute.display));
+    }
+    for word in words::VOCABULARY.iter().filter(|w| w.key == "none") {
+        for form in completion::offered_forms(word) {
+            out.push(Candidate::new(form, Group::Keyword));
         }
     }
 }
@@ -798,6 +1001,74 @@ fn dates(clock: &Clock, out: &mut Vec<Candidate>) {
     }
 }
 
+/// The durations offered after `log` (step 2.4 plan §11): common lengths in the instance
+/// language's letters — a hint of the form, as any run of units is taken.
+fn duration_examples(language: Language) -> Vec<Candidate> {
+    let (minute, hour, day) = match language {
+        Language::En => ("m", "h", "d"),
+        Language::Ru => ("м", "ч", "д"),
+    };
+    [
+        format!("30{minute}"),
+        format!("1{hour}"),
+        format!("2{hour}"),
+        format!("4{hour}"),
+        format!("1{day}"),
+    ]
+    .into_iter()
+    .map(|insert| Candidate::new(insert, Group::Value))
+    .collect()
+}
+
+/// The built-in work type as every target project offers it.
+fn work_type_of(names: &Names) -> Option<&dictionary::NamedTimeAttribute> {
+    names.time_attributes.iter().find(|attribute| {
+        attribute.builtin.as_deref() == Some(WORK_TYPE)
+            && names
+                .target_projects
+                .iter()
+                .all(|project| attribute.projects.contains(project))
+    })
+}
+
+/// The named parts `log` takes after its duration (step 2.4 plan §11), in both languages:
+/// `type:` where a work type is offered, and `date:`.
+fn log_parts(names: &Names, out: &mut Vec<Candidate>) {
+    let mut keys = Vec::new();
+    if work_type_of(names).is_some() {
+        keys.push("type");
+    }
+    keys.push("date");
+    for key in keys {
+        if let Some(word) = words::VOCABULARY.iter().find(|word| word.key == key) {
+            for form in completion::offered_forms(word) {
+                out.push(Candidate::new(format!("{form}:"), Group::Attribute));
+            }
+        }
+    }
+}
+
+/// The types of work `log`'s `type:` takes (step 2.4 plan §11): the values every target
+/// project offers, then «Нет».
+fn log_types(names: &Names, out: &mut Vec<Candidate>) {
+    let Some(attribute) = work_type_of(names) else {
+        return;
+    };
+    for value in attribute.values.iter().filter(|value| {
+        names
+            .target_projects
+            .iter()
+            .all(|p| value.projects.contains(p))
+    }) {
+        out.push(Candidate::new(&value.display, Group::Value).described(&attribute.display));
+    }
+    for word in words::VOCABULARY.iter().filter(|word| word.key == "none") {
+        for form in completion::offered_forms(word) {
+            out.push(Candidate::new(form, Group::Keyword));
+        }
+    }
+}
+
 /// Issues after a link word (plan §5): IDs with summaries; typed words search issues through
 /// the existing search.
 async fn issue_candidates(
@@ -834,4 +1105,24 @@ fn field_in(field: &dictionary::NamedField, projects: &[ProjectId]) -> bool {
         .attachments
         .iter()
         .any(|attachment| projects.contains(&attachment.project))
+}
+
+#[cfg(test)]
+mod action_words_tests {
+    use super::*;
+
+    /// cmd_022: a word the projects' vocabulary owns — a tag, a project, a field, a command
+    /// word — is offered with the `action` prefix, the form that runs; a free word as it reads.
+    #[test]
+    fn an_action_word_the_vocabulary_owns_is_offered_with_its_prefix() {
+        let mut names = Names::default();
+        names.parser.tags = vec!["urgent".to_owned()];
+        names.parser.projects = vec!["escalate".to_owned()];
+        names.parser.attributes = vec!["state".to_owned()];
+        assert_eq!(offered_word(&names, "urgent"), "action urgent");
+        // Folded like every name, the declared spelling kept.
+        assert_eq!(offered_word(&names, "Escalate"), "action Escalate");
+        assert_eq!(offered_word(&names, "vote"), "action vote");
+        assert_eq!(offered_word(&names, "close-loop"), "close-loop");
+    }
 }

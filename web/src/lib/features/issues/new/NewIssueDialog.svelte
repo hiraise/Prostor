@@ -4,7 +4,7 @@
   // страницу» hands the draft over to the page.
   import { goto } from '$app/navigation';
 
-  import type { Issue } from '#lib/api/schema.gen.ts';
+  import type { Issue, ProjectRef } from '#lib/api/schema.gen.ts';
   import Dialog from '#lib/ui/Dialog.svelte';
   import EmptyState from '#lib/ui/EmptyState.svelte';
   import Spinner from '#lib/ui/Spinner.svelte';
@@ -45,12 +45,16 @@
     endDraft(session).catch(showError);
   }
 
-  function finish(created?: Issue): void {
+  /** «Создать» keeps the person on the board the form opened from (the target's `stay`). */
+  const stay = $derived(newIssueDialog.target.stay === true);
+
+  function finish(created?: Issue, _project?: ProjectRef, open = true): void {
     finished = true;
     newIssueDialog.open = false;
+    if (!created || !open) return;
     // issueHref resolves the address.
     // eslint-disable-next-line svelte/no-navigation-without-resolve
-    if (created) void goto(issueHref(created));
+    void goto(issueHref(created));
   }
 
   async function expand(): Promise<void> {
@@ -62,7 +66,7 @@
     newIssueDialog.open = false;
     // newIssueHref resolves the address.
     // eslint-disable-next-line svelte/no-navigation-without-resolve
-    await goto(newIssueHref({ draft: id }));
+    await goto(newIssueHref({ draft: id, stay: stay || undefined }));
   }
 </script>
 
@@ -80,6 +84,7 @@
     <NewIssueForm
       {session}
       first={newIssueDialog.target.project}
+      {stay}
       onfinish={finish}
       onexpand={expand}
       onclose={() => {

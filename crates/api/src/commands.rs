@@ -35,6 +35,10 @@ pub struct ApplyRequest {
     /// Apply as another account: `system.write`, audited (CMD-031).
     #[schema(required = true)]
     pub run_as: Option<i64>,
+    /// The value the line's action word asked for (AUT-009), as the dialog collected it;
+    /// the plan says `cmd_value_expected` when an action wants it and it is absent.
+    #[schema(required = true)]
+    pub action_input: Option<serde_json::Value>,
 }
 
 /// One problem over a range of the command text (plan §4.2): a `cmd_*` code, where the line
@@ -43,7 +47,8 @@ pub struct ApplyRequest {
 pub struct CommandProblem {
     /// `cmd_unknown_word`, `cmd_value_expected`, `cmd_unknown_value`, `cmd_ambiguous`,
     /// `cmd_not_empty`, `cmd_wrong_kind`, `cmd_text_field`, `cmd_own_issue_vote`,
-    /// `cmd_no_permission`, `cmd_target_not_found`, `cmd_board_no_sprints`.
+    /// `cmd_no_permission`, `cmd_target_not_found`, `cmd_board_no_sprints`,
+    /// `cmd_time_duration`, `cmd_computed_field`.
     pub code: String,
     /// Where the problem sits in the text, in bytes.
     pub start: usize,
@@ -72,7 +77,7 @@ pub struct CommandQuickFix {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PlannedOperation {
     /// `set_field`, `tag`, `move`, `link`, `duplicate`, `visibility`, `board`, `star`, `vote`,
-    /// `comment`, `delete`, `clone`.
+    /// `comment`, `log`, `delete`, `clone`.
     pub kind: String,
     /// Where the command sits in the text, in bytes.
     pub start: usize,
@@ -126,6 +131,9 @@ pub struct ApplyAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct BulkRequest {
     pub text: String,
+    /// The value the line's action word asked for (AUT-009), as the dialog collected it.
+    #[schema(required = true)]
+    pub action_input: Option<serde_json::Value>,
     /// The query every matching issue of which the line applies to; empty means the named
     /// project's every issue.
     pub query: String,
@@ -197,6 +205,9 @@ pub struct AssistRequest {
     /// Markdown the `comment` command attaches; the preview says when it is missing.
     #[schema(required = true)]
     pub comment: Option<String>,
+    /// The value the line's action word asked for (AUT-009), when the dialog has it already.
+    #[schema(required = true)]
+    pub action_input: Option<serde_json::Value>,
     /// IANA name; the instance's `default_time_zone` when `null`.
     #[schema(required = true)]
     pub time_zone: Option<String>,
@@ -245,6 +256,7 @@ pub struct Suggestion {
 #[serde(rename_all = "snake_case")]
 pub enum SuggestionGroup {
     Command,
+    Action,
     Attribute,
     Value,
     Link,

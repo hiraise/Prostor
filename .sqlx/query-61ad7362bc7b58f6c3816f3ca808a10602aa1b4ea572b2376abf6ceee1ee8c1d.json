@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) as \"issues!\", coalesce(sum(v.value), 0)::bigint as \"minutes!\"\n         from issue_int_values v\n         join issues i on i.id = v.issue_id\n         where v.field_id = $2 and i.project_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issues!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "minutes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "61ad7362bc7b58f6c3816f3ca808a10602aa1b4ea572b2376abf6ceee1ee8c1d"
+}

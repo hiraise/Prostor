@@ -236,6 +236,7 @@ async fn replace_in(
             kind: prostor_domain::issues::history::ChangeKind::Field,
             field: Some(f.id()),
             comment: None,
+            entry: None,
             removed: Some(json!([{ "id": value, "name": name }])),
             added: Some(serde_json::Value::Array(added)),
         });

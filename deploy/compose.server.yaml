@@ -31,7 +31,7 @@ services:
     restart: unless-stopped
 
   app:
-    image: ghcr.io/hiraise/prostor:0.1.0
+    image: ghcr.io/hiraise/prostor:0.2.0
     # Secrets come from .env; add when needed:
     #   PROSTOR_SMTP_URL / PROSTOR_MAIL_FROM  - mail transport until the mail screen is set
     #   PROSTOR_TRUSTED_PROXIES=172.16.0.0/12   - behind a reverse proxy that sets X-Forwarded-For

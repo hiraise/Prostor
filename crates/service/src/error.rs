@@ -37,6 +37,9 @@ pub enum Error {
     /// Gravatar could not be reached or answered with something unusable.
     #[error("Gravatar is not available: {0}")]
     GravatarUnavailable(String),
+    /// A write on the time entries of a project that does not track them.
+    #[error("{}", .0.message())]
+    Time(prostor_domain::time::TimeRefusal),
     /// A link or a link type change breaks the link rules (D-034).
     #[error("{}", .0.message())]
     Link(prostor_domain::links::Refusal),
@@ -51,6 +54,12 @@ pub enum Error {
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+impl From<prostor_domain::time::TimeRefusal> for Error {
+    fn from(refusal: prostor_domain::time::TimeRefusal) -> Self {
+        Self::Time(refusal)
+    }
+}
 
 impl From<Denied> for Error {
     fn from(denied: Denied) -> Self {

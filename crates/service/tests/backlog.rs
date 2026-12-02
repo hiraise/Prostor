@@ -539,6 +539,7 @@ async fn brd_033_issue_boards() {
             direction: prostor_store::issue_history::Direction::Older,
             limit: 10,
             around_comment: None,
+            time: false,
         },
     )
     .await

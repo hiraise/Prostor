@@ -8,14 +8,25 @@ import type { Locale } from '#lib/i18n/locale.svelte.ts';
 /** Longest duration in minutes; the server refuses more. */
 export const DURATION_MAX = 1_000_000_000;
 
-/** The work day and week durations are counted in (from the bootstrap). */
+/**
+ * The work schedule durations are counted in (from the bootstrap): a work day, a work week, the
+ * working days of the week (1 = Monday … 7 = Sunday) and the day a week starts on. Display only:
+ * a change rewrites no stored duration (TIME-004).
+ */
 export interface WorkSchedule {
   day_minutes: number;
   week_days: number;
+  days: number[];
+  week_start: number;
 }
 
-/** Until the schedule settings exist (TIME-001…TIME-003): 8-hour days, 5-day weeks. */
-export const DEFAULT_SCHEDULE: WorkSchedule = { day_minutes: 480, week_days: 5 };
+/** Until the bootstrap arrives: 8-hour days, Monday to Friday, weeks from Monday. */
+export const DEFAULT_SCHEDULE: WorkSchedule = {
+  day_minutes: 480,
+  week_days: 5,
+  days: [1, 2, 3, 4, 5],
+  week_start: 1,
+};
 
 /** Why typed text is not a duration; the codes are the server's. */
 export type DurationProblem = 'required' | 'invalid' | 'out_of_range';

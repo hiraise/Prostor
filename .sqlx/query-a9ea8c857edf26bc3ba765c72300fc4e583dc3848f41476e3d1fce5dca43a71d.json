@@ -1,0 +1,156 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with recursive down(root, id, depth) as (\n             select i.id, l.target_id, 1\n             from issues i\n             join issue_links l on l.source_id = i.id\n             join link_types t on t.id = l.type_id and t.builtin = 'subtask'\n             where i.id = any($1)\n             union all\n             select d.root, l.target_id, d.depth + 1\n             from down d\n             join issue_links l on l.source_id = d.id\n             join link_types t on t.id = l.type_id and t.builtin = 'subtask'\n             where d.depth < 10\n           ),\n           picked as (\n             select d.root, d.id,\n                    row_number() over (partition by d.root order by d.depth, d.id) as n\n             from down d\n           )\n           select d.root as \"root!\", o.id as \"id!\", o.project_id, o.number, o.summary,\n                  o.reporter_id, o.audience_users, o.audience_groups, o.resolved_at, o.deleted_at,\n                  e.value as \"estimation?\", s.value as \"value_2?\"\n           from picked d\n           join issues o on o.id = d.id\n           left join project_time_tracking te on te.project_id = o.project_id\n               and te.estimation_field_id is not null\n           left join issue_int_values e on e.issue_id = o.id\n               and e.field_id = te.estimation_field_id\n           left join project_time_tracking ts on ts.project_id = o.project_id\n               and ts.enabled and ts.spent_field_id is not null\n           left join issue_int_values s on s.issue_id = o.id and s.field_id = ts.spent_field_id\n           where d.n <= $2\n           order by d.root, d.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "root!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reporter_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "reporter_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "audience_users",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "audience_users"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "audience_groups",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "audience_groups"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "resolved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "resolved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "issues",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "estimation?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issue_int_values",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "value_2?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issue_int_values",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "a9ea8c857edf26bc3ba765c72300fc4e583dc3848f41476e3d1fce5dca43a71d"
+}

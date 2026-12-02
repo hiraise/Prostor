@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update rule_module_projects set position = $3\n             where project_id = $1 and module_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "53c42fe79b4623d0f885c9811370df332183c801a88684f105c3582fa8f0f8d5"
+}

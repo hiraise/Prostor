@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into rule_modules\n                 (rule_set_id, name, kind, text, override_text, start_disabled, updated_by)\n             values ($1, $2, $3, $4, null, $5,\n                     (select id from users where builtin = 'automation' limit 1))\n             on conflict (rule_set_id, name) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3541cea4bae5660f171552e50982eff507f9aee063cb74b227f05f96aff8da6a"
+}

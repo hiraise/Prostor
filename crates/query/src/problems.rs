@@ -39,6 +39,8 @@ pub enum ProblemCode {
     BadDate,
     BadNumber,
     NotSortable,
+    /// `or`, `not` or an excluded value inside `запись (…)`: only `and` joins there.
+    EntryGroupOp,
     /// More than three sort keys.
     TooManySortKeys,
     DeletedReference,

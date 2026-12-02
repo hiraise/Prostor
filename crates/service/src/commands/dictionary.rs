@@ -21,6 +21,7 @@ use prostor_store::boards::Viewer as BoardViewer;
 use prostor_store::groups::Kinds;
 use prostor_store::search::catalog;
 use prostor_store::tags::Listing;
+use prostor_store::time::SpentField;
 use prostor_store::users::{self as store_users, DirectoryFilter};
 use prostor_store::{groups as store_groups, issues as store_issues, tags as store_tags};
 use sqlx::PgConnection;
@@ -53,6 +54,11 @@ pub struct Names {
     pub sprints: Vec<NamedSprint>,
     /// Link types with both direction names.
     pub links: Vec<NamedLink>,
+    /// The attributes of time entries the target projects attach (step 2.4 plan §10).
+    pub time_attributes: Vec<NamedTimeAttribute>,
+    /// The action rules of the target projects (CMD-022): their words join the line's
+    /// vocabulary, offered when the rule's guard allows.
+    pub actions: Vec<crate::automation::action::Attached>,
     /// The folded classes the parser matches against; aliases repeat their lists.
     pub parser: Dictionary,
 }
@@ -68,6 +74,34 @@ pub struct NamedProject {
     pub names: Vec<String>,
 }
 
+/// An attribute of time entries (step 2.4 plan §10): a list an entry may carry, with the
+/// values the target projects offer.
+#[derive(Debug, Clone)]
+pub struct NamedTimeAttribute {
+    pub id: i64,
+    /// The built-in key (`work_type`); `None` for a list of its own.
+    pub builtin: Option<String>,
+    /// Folded name.
+    pub name: String,
+    /// The name as it reads, for suggestions.
+    pub display: String,
+    /// The target projects that attach it.
+    pub projects: Vec<ProjectId>,
+    /// The values they offer, archived ones left out.
+    pub values: Vec<NamedTimeValue>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NamedTimeValue {
+    pub id: i64,
+    /// Folded name.
+    pub name: String,
+    /// The name as it reads.
+    pub display: String,
+    /// The target projects that offer it.
+    pub projects: Vec<ProjectId>,
+}
+
 /// One attachment of a field: what a project says about it.
 #[derive(Debug, Clone)]
 pub struct FieldAttachment {
@@ -80,6 +114,9 @@ pub struct FieldAttachment {
     /// The label as it reads, for suggestions.
     pub empty_display: String,
     pub private: bool,
+    /// The project's spent field with the switch on (TIME): computed from the time entries,
+    /// so no hand writes it there.
+    pub computed: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -94,6 +131,18 @@ pub struct NamedField {
     /// Folded forms: the name and every alias.
     pub names: Vec<String>,
     pub attachments: Vec<FieldAttachment>,
+}
+
+impl Names {
+    /// Whether the project tracks time: its spent field is computed there (step 2.4 plan §11).
+    pub fn tracks(&self, project: ProjectId) -> bool {
+        self.fields.iter().any(|field| {
+            field
+                .attachments
+                .iter()
+                .any(|a| a.project == project && a.computed)
+        })
+    }
 }
 
 impl NamedField {
@@ -214,11 +263,12 @@ pub(crate) async fn load_projects(
         .collect();
 
     let (fields, attached) = catalog::fields(conn, &target_projects).await?;
-    let fields = named_fields(&fields, &attached);
+    let spent = prostor_store::time::spent_fields(&mut *conn, &target_projects).await?;
+    let fields = named_fields(&fields, &attached, &spent);
 
     // Every value of every set in scope (archived ones included, §4.1).
     let sets: Vec<SetId> = attached.iter().filter_map(|a| a.set).collect();
-    let values = catalog::values(conn, &sets, &[], &sets)
+    let mut values = catalog::values(conn, &sets, &[], &sets)
         .await?
         .into_iter()
         .fold(
@@ -233,6 +283,64 @@ pub(crate) async fn load_projects(
                 map
             },
         );
+
+    // CMD-005: a machine governing a field turns its transition names into value names of the
+    // field's sets — a command writing one resolves it to the state the transition enters, and
+    // the values write path refuses the transitions the issue's state does not allow.
+    for project in &target_projects {
+        for attached in crate::automation::machines::of(&mut *conn, *project).await? {
+            let Some(field) = fields
+                .iter()
+                .find(|field| {
+                    !field.multi
+                        && matches!(field.kind, FieldKind::State | FieldKind::Enum)
+                        && attached.machine.field.eq_ignore_ascii_case(&field.name)
+                })
+                .cloned()
+            else {
+                continue;
+            };
+            for (name, to) in crate::automation::machines::transitions(&attached.machine) {
+                let folded = fold(&name);
+                for set in field.sets() {
+                    let Some(set_values) = values.get(&set) else {
+                        continue;
+                    };
+                    // A value of the same name keeps its own meaning; the value wins.
+                    if set_values.iter().any(|value| value.name == folded) {
+                        continue;
+                    }
+                    let Some(target) = set_values
+                        .iter()
+                        .find(|value| value.name == fold(&to))
+                        .cloned()
+                    else {
+                        continue;
+                    };
+                    values.entry(set).or_default().push(NamedValue {
+                        id: target.id,
+                        name: folded.clone(),
+                        display: format!("{name} ({})", target.display),
+                        resolved: target.resolved,
+                    });
+                }
+            }
+        }
+    }
+
+    // CMD-022: the action words of the target projects' attached, enabled action rules. The
+    // words live in the declarations, so the sets compile here — through the service's cache.
+    let mut actions: Vec<crate::automation::action::Attached> = Vec::new();
+    for project in &target_projects {
+        for attached in crate::automation::action::of(&mut *conn, *project).await? {
+            if !actions
+                .iter()
+                .any(|found| found.rule.module == attached.rule.module)
+            {
+                actions.push(attached);
+            }
+        }
+    }
 
     let users = directory(conn, actor).await?;
     let groups = known_groups(conn, actor).await?;
@@ -278,7 +386,35 @@ pub(crate) async fn load_projects(
         })
         .collect::<Vec<_>>();
 
-    let parser = parser_dictionary(
+    // Step 2.4 plan §10: the lists of time entries, with the values the target projects offer.
+    let listed = catalog::time_attributes(conn, &target_projects, &[], true).await?;
+    let ids: Vec<i64> = listed.iter().map(|a| a.id).collect();
+    let offered = catalog::time_values(conn, &target_projects, &ids, &[], true).await?;
+    let time_attributes: Vec<NamedTimeAttribute> = listed
+        .into_iter()
+        .map(|attribute| {
+            let id = attribute.id;
+            NamedTimeAttribute {
+                values: offered
+                    .iter()
+                    .filter(|v| v.attribute == id && !v.archived)
+                    .map(|v| NamedTimeValue {
+                        id: v.id,
+                        name: fold(&v.name),
+                        display: v.name.clone(),
+                        projects: v.projects.clone(),
+                    })
+                    .collect(),
+                id,
+                builtin: attribute.builtin,
+                name: fold(&attribute.name),
+                display: attribute.name,
+                projects: attribute.projects,
+            }
+        })
+        .collect();
+
+    let mut parser = parser_dictionary(
         &attributes_of(&fields),
         &projects,
         &users,
@@ -289,7 +425,16 @@ pub(crate) async fn load_projects(
         &links,
         &values,
         &fields,
+        &actions,
     );
+    // Step 2.4 plan §11: the names `log`'s `type:` matches, longest first.
+    parser.time_types = time_attributes
+        .iter()
+        .filter(|attribute| {
+            attribute.builtin.as_deref() == Some(prostor_domain::time::attributes::WORK_TYPE)
+        })
+        .flat_map(|attribute| attribute.values.iter().map(|value| value.name.clone()))
+        .collect();
     Ok(Names {
         target_projects,
         projects,
@@ -301,6 +446,8 @@ pub(crate) async fn load_projects(
         boards,
         sprints,
         links,
+        time_attributes,
+        actions,
         parser,
     })
 }
@@ -316,7 +463,11 @@ fn project_names(name: &str, key: &str, former: &[String]) -> Vec<String> {
     out
 }
 
-fn named_fields(fields: &[FieldEntry], attached: &[Attached]) -> Vec<NamedField> {
+fn named_fields(
+    fields: &[FieldEntry],
+    attached: &[Attached],
+    spent: &[SpentField],
+) -> Vec<NamedField> {
     let mut out: Vec<NamedField> = Vec::new();
     for field in fields {
         let attachments: Vec<FieldAttachment> = attached
@@ -329,6 +480,9 @@ fn named_fields(fields: &[FieldEntry], attached: &[Attached]) -> Vec<NamedField>
                 empty_label: fold(&a.empty_label),
                 empty_display: a.empty_label.clone(),
                 private: a.private,
+                computed: spent
+                    .iter()
+                    .any(|spent| spent.project == a.project && spent.field == field.id),
             })
             .collect();
         if attachments.is_empty() {
@@ -503,6 +657,7 @@ fn parser_dictionary(
     links: &[NamedLink],
     values: &BTreeMap<SetId, Vec<NamedValue>>,
     fields: &[NamedField],
+    actions: &[crate::automation::action::Attached],
 ) -> Dictionary {
     let mut value_map: HashMap<String, Vec<String>> = HashMap::new();
     for field in fields {
@@ -563,6 +718,7 @@ fn parser_dictionary(
     }
     Dictionary {
         attributes: attributes.to_vec(),
+        time_types: Vec::new(),
         values: value_map,
         links: flat(links.iter().map(|l| l.name.clone())),
         projects: flat(projects.iter().flat_map(|p| p.names.clone())),
@@ -571,6 +727,7 @@ fn parser_dictionary(
         groups: flat(groups.iter().map(|g| g.name.clone())),
         boards: flat(boards.iter().map(|b| b.name.clone())),
         sprints: flat(sprints.iter().map(|s| s.name.clone())),
+        actions: flat(actions.iter().map(|a| fold(&a.word))),
         special: special_names(),
     }
 }

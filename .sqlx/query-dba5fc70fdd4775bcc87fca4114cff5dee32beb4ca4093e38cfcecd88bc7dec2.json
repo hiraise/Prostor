@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update issues set created_at = now() - interval '8 days' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dba5fc70fdd4775bcc87fca4114cff5dee32beb4ca4093e38cfcecd88bc7dec2"
+}

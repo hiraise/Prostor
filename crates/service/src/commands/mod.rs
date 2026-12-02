@@ -5,7 +5,7 @@
 //! with its own result. Every writer the apply reuses runs the project's built-in behaviors
 //! inside the same transaction; problems ride the answers as `cmd_*` codes, never HTTP errors.
 
-pub mod apply;
+pub(crate) mod apply;
 pub mod bulk;
 pub mod dictionary;
 pub mod resolve;
@@ -18,11 +18,13 @@ use prostor_domain::links::Side;
 use prostor_domain::search::dates::Clock;
 use prostor_domain::{
     BoardId, FieldId, GroupId, IssueId, LinkTypeId, ProjectId, SetId, SprintId, TagId, UserId,
+    ValueId,
 };
 use prostor_query::Span;
 use prostor_query::command::{CommandCode, Mode};
 use prostor_store::PgPool;
 use sqlx::PgConnection;
+use time::Date;
 
 use crate::Result;
 use crate::issues::FieldChange;
@@ -48,6 +50,9 @@ pub struct ApplyInput {
     /// Apply as another account (§4.6, CMD-031): `system.write`, audited — only the permission
     /// checks answer as the named account, history keeps the acting user.
     pub run_as: Option<UserId>,
+    /// The value the line's action word asked for (AUT-009), as the dialog collected it; the
+    /// plan says `cmd_value_expected` when an action wants one and it is absent.
+    pub action_input: Option<serde_json::Value>,
 }
 
 /// A party a visibility command names (§4.5): one account or a group.
@@ -109,6 +114,29 @@ pub enum Operation {
     Comment,
     Delete,
     Clone,
+    /// An action rule's word (CMD-022): runs once per issue as the invoking user; `input`
+    /// carries what the declaration asks for, so the plan can demand the value.
+    Action {
+        word: String,
+        module: i64,
+        set: i64,
+        input: Option<(String, Option<String>)>,
+    },
+    /// `log` (step 2.4 plan §11, CMD-018): one time entry on each issue, by the actor.
+    Log(LogPlan),
+}
+
+/// What `log` writes (step 2.4 plan §11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogPlan {
+    /// Whole minutes, read with the instance's work schedule.
+    pub minutes: i32,
+    /// A value of the work type every target project offers; `None` without one.
+    pub r#type: Option<ValueId>,
+    /// The author's calendar day; today when the line names none.
+    pub date: Date,
+    /// Markdown; `None` without a description.
+    pub text: Option<String>,
 }
 
 /// Creating a value the command named and the field lacks (plan §4.2, §5): the assist offers
@@ -286,8 +314,16 @@ pub async fn apply(
         let mut out = Vec::with_capacity(input.issues.len());
         for issue in &input.issues {
             out.push(
-                apply::apply_issue(pool, &acting, origin, *issue, &resolved.operations, input)
-                    .await,
+                apply::apply_issue(
+                    pool,
+                    &acting,
+                    origin,
+                    *issue,
+                    &resolved.operations,
+                    input,
+                    &names.actions,
+                )
+                .await,
             );
         }
         out

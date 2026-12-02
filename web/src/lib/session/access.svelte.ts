@@ -108,6 +108,12 @@ export function canSeeJobs(): boolean {
   return can('system.read');
 }
 
+/** May open the rule sets of the administration area (AUT-024, ACC-043): system administrators,
+ * and anyone who may edit automation in some project. */
+export function canSeeAutomation(): boolean {
+  return can('system.read') || canAnywhere('automation.update');
+}
+
 /**
  * The administration section is for people who manage something (ADM-001). Seeing the directory
  * alone does not count: every member does.
@@ -119,7 +125,8 @@ export function canAdminister(): boolean {
     can('user.update') ||
     can('user.delete') ||
     canSeeGroups() ||
-    canSeeRoles()
+    canSeeRoles() ||
+    canSeeAutomation()
   );
 }
 

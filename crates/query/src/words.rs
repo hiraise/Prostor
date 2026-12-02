@@ -13,6 +13,9 @@ pub enum Kind {
     Sort,
     /// A built-in attribute in a name position: `project`, `created`, `tag`…
     Attribute,
+    /// A name that counts only inside an entry group (`запись (…)`, step 2.4 plan §10):
+    /// `date`, `type`. Outside the group the word is a field's name like any other.
+    EntryAttribute,
     /// A keyword in a value position: `me`, `none`, `resolved`…
     Value,
     /// A relative date in a value position: `today`, `last-week`…
@@ -51,7 +54,7 @@ const fn word(
     }
 }
 
-use Kind::{Attribute, Command, Date, Operator, Sort, Value};
+use Kind::{Attribute, Command, Date, EntryAttribute, Operator, Sort, Value};
 
 pub const VOCABULARY: &[Keyword] = &[
     word("and", Operator, &["and"], &["и"]),
@@ -104,6 +107,15 @@ pub const VOCABULARY: &[Keyword] = &[
     word("is", Attribute, &["is"], &["это"]),
     word("board", Attribute, &["board"], &["доска"]),
     word("sprint", Attribute, &["sprint"], &["спринт"]),
+    word(
+        "entry",
+        Attribute,
+        &["entry", "time entry"],
+        &["запись", "запись времени"],
+    ),
+    word("overrun", Attribute, &["overrun"], &["перерасход"]),
+    word("date", EntryAttribute, &["date"], &["дата"]),
+    word("type", EntryAttribute, &["type"], &["тип"]),
     word(
         "me",
         Value,
@@ -172,6 +184,9 @@ pub const VOCABULARY: &[Keyword] = &[
     word("vote", Command, &["vote", "+1"], &["голос"]),
     word("unvote", Command, &["unvote"], &["снять голос"]),
     word("visible_to", Command, &["visible to"], &["видимо для"]),
+    word("action", Command, &["action"], &["действие"]),
+    // Step 2.4 plan §11: `log` writes a time entry on an issue.
+    word("log", Command, &["log"], &["записать"]),
 ];
 
 /// Usernames a person may not take (ACC-017): the ASCII forms of the value keywords and the
@@ -215,6 +230,15 @@ pub fn command_word(folded: &str) -> Option<&'static Keyword> {
     }
     keyword(folded, &[Kind::Attribute])
         .filter(|word| matches!(word.key, "tag" | "board" | "project"))
+}
+
+/// The name of a condition inside an entry group (step 2.4 plan §10): `date` and `type`,
+/// which count only there, and the query words `reporter` (there: the entry's author) and
+/// `text` (its description).
+pub fn entry_name(folded: &str) -> Option<&'static Keyword> {
+    keyword(folded, &[Kind::EntryAttribute]).or_else(|| {
+        keyword(folded, &[Kind::Attribute]).filter(|w| matches!(w.key, "reporter" | "text"))
+    })
 }
 
 /// The form for every lookup of names and keywords: Unicode lowercase, `ё` → `е`, runs of
@@ -276,7 +300,13 @@ mod tests {
                 assert_eq!(&fold(form), form, "{} is not folded", form);
             }
         }
-        for kinds in [NAME, VALUE, &[Kind::Operator][..], &[Kind::Command][..]] {
+        for kinds in [
+            NAME,
+            VALUE,
+            &[Kind::Operator][..],
+            &[Kind::Command][..],
+            &[Kind::EntryAttribute][..],
+        ] {
             let mut seen = HashSet::new();
             for w in VOCABULARY.iter().filter(|w| kinds.contains(&w.kind)) {
                 for form in w.english.iter().chain(w.russian) {
@@ -349,15 +379,44 @@ mod tests {
             ("доска", "board"),
             ("project", "project"),
             ("проект", "project"),
+            ("log", "log"),
+            ("Записать", "log"),
         ];
         for (text, key) in cases {
             assert_eq!(command_word(&fold(text)).unwrap().key, key, "{text}");
         }
-        // Not command words: `work` waits for 2.4, other attributes stay query words.
+        // Not command words: the verb of time is `log`, never `work`; other attributes stay
+        // query words.
         assert!(command_word(&fold("work")).is_none());
         assert!(command_word(&fold("создана")).is_none());
         assert!(command_word(&fold("sort")).is_none());
         assert!(command_word(&fold("move to x")).is_none());
+    }
+
+    #[test]
+    fn qry_047_the_entry_words() {
+        assert_eq!(
+            keyword(&fold("Запись времени"), NAME).map(|w| w.key),
+            Some("entry")
+        );
+        assert_eq!(
+            keyword(&fold("Time Entry"), NAME).map(|w| w.key),
+            Some("entry")
+        );
+        assert_eq!(
+            keyword(&fold("перерасход"), NAME).map(|w| w.key),
+            Some("overrun")
+        );
+        // `date` and `type` are no names outside a group: the issue field «Тип» keeps its own.
+        assert_eq!(keyword(&fold("тип"), NAME), None);
+        assert_eq!(keyword(&fold("Date"), NAME), None);
+        assert_eq!(entry_name(&fold("Тип")).map(|w| w.key), Some("type"));
+        assert_eq!(entry_name(&fold("дата")).map(|w| w.key), Some("date"));
+        assert_eq!(entry_name(&fold("Author")).map(|w| w.key), Some("reporter"));
+        assert_eq!(entry_name(&fold("автор")).map(|w| w.key), Some("reporter"));
+        assert_eq!(entry_name(&fold("текст")).map(|w| w.key), Some("text"));
+        assert_eq!(entry_name(&fold("создана")), None);
+        assert_eq!(entry_name(&fold("запись")), None);
     }
 
     #[test]

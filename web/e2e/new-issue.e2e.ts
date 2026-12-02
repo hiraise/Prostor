@@ -102,7 +102,9 @@ test('ISS-005, ISS-006, ISS-008, ISS-010, ISS-011, FLD-057: create with a requir
   // ISS-008, ISS-010: a form closed with text keeps its draft.
   const kept = await openForm(page);
   await kept.form.getByRole('textbox', { name: 'Summary' }).fill(`Draft kept ${suffix}`);
-  await expect(kept.form.getByText('Draft saved', { exact: true })).toBeVisible();
+  // The page says «Draft saved»; the dialog's line, where «Draft» already stands, only «saved».
+  // (The editor has a status of its own inside the form, so the text tells them apart.)
+  await expect(kept.form.getByRole('status').filter({ hasText: /saved/i })).toBeVisible();
   await leaveForm(page, phone);
   expect(await draftExists(page, kept.draft)).toBe(true);
 
@@ -116,8 +118,8 @@ test('ISS-005, ISS-006, ISS-008, ISS-010, ISS-011, FLD-057: create with a requir
   );
   await expect.poll(() => draftExists(page, empty.draft)).toBe(false);
 
-  // «Cancel and delete» discards the continued draft.
-  await empty.form.getByRole('button', { name: 'Cancel and delete' }).click();
+  // «Cancel» discards the continued draft.
+  await empty.form.getByRole('button', { name: 'Cancel', exact: true }).click();
   if (phone) await expect(page).toHaveURL(new RegExp(`/issues\\?project=${key}$`));
   else await expect(page.getByRole('dialog', { name: 'New issue' })).toBeHidden();
   await expect.poll(() => draftExists(page, kept.draft)).toBe(false);

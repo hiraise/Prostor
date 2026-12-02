@@ -13,8 +13,8 @@ use prostor_domain::access::visibility::Audience;
 use prostor_domain::issues::rights::Facts;
 use prostor_domain::live::{Change, EntityKind, Guard, NewEvent};
 use prostor_domain::{
-    AttachmentId, BoardId, CommentId, GroupId, IssueId, LinkId, ProjectId, UserId, attachments,
-    comments,
+    AttachmentId, BoardId, CommentId, GroupId, IssueId, LinkId, ProjectId, TimeEntryId, UserId,
+    attachments, comments,
 };
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -257,6 +257,49 @@ impl CommentFacts {
             },
         }
     }
+}
+
+/// What a guard needs of a time entry and its issue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimeEntryFacts {
+    pub id: TimeEntryId,
+    pub issue: IssueFacts,
+    pub version: i64,
+}
+
+/// The entries `ids` with their issues, for the events of a batch.
+pub async fn time_entry_facts(
+    db: impl PgExecutor<'_>,
+    ids: &[TimeEntryId],
+) -> Result<Vec<TimeEntryFacts>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"select t.id, t.version::bigint as "version!",
+                  i.id as issue_id, i.project_id, i.reporter_id, i.number is null as "draft!",
+                  i.deleted_at is not null as "deleted!", i.audience_users as issue_users,
+                  i.audience_groups as issue_groups, i.version as issue_version
+           from time_entries t join issues i on i.id = t.issue_id
+           where t.id = any($1)"#,
+        ids
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| TimeEntryFacts {
+            id: r.id,
+            issue: IssueFacts {
+                id: r.issue_id,
+                project: r.project_id,
+                reporter: r.reporter_id,
+                draft: r.draft,
+                deleted: r.deleted,
+                audience_users: r.issue_users,
+                audience_groups: r.issue_groups,
+                version: r.issue_version,
+            },
+            version: r.version,
+        })
+        .collect())
 }
 
 /// The author and audience of the comment a file belongs to.

@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select v.id as \"id!\", v.attribute_id as \"attribute!\", v.name as \"name!\",\n                  v.archived_at is not null as \"archived!\",\n                  array_remove(array_agg(distinct coalesce(v.project_id, p.project_id)), null)\n                      as \"projects!\"\n           from time_attribute_values v\n           left join project_time_values p on p.value_id = v.id and p.project_id = any($1)\n           where v.attribute_id = any($2)\n             and ($5 or replace(lower(btrim(v.name)), 'ё', 'е') = any($3))\n             and (v.project_id = any($4) or p.project_id is not null)\n           group by v.id, v.attribute_id, v.name, v.archived_at\n           order by v.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attribute!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "attribute_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "projects!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8Array",
+        "TextArray",
+        "Int8Array",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "3c07d39c2b481e81acdb893978f5cafa5fcbf5f4f1db4bb46c4ff2472f4960c3"
+}

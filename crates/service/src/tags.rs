@@ -354,7 +354,26 @@ pub async fn set_on_issue(
     if let Some(record) = set_on_issue_conn(&mut tx, viewer, &issue, tag_id, on).await? {
         let author = issues::author(viewer, origin, false, issue.project_id)?;
         let mut batch = Batch::new();
-        issues::finish_change(&mut tx, &mut batch, &issue, author, &[record], &[]).await?;
+        let mut journal = crate::automation::Journal::new();
+        issues::finish_change(
+            &mut tx,
+            &mut batch,
+            &issue,
+            author,
+            &[record],
+            &[],
+            &mut journal,
+        )
+        .await?;
+        crate::automation::run(
+            pool,
+            &mut tx,
+            &mut batch,
+            &mut journal,
+            viewer,
+            &mut Vec::new(),
+        )
+        .await?;
         batch.publish(&mut tx).await?;
     }
     tx.commit().await?;

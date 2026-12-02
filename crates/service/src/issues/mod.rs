@@ -95,6 +95,8 @@ pub struct IssueView {
     pub subtasks: crate::issue_links::Subtasks,
     /// Its parent, when the viewer may see it (LNK-013); filled for one issue in full.
     pub parent: Option<(prostor_store::links::Linked, Project)>,
+    /// Its time with what its subtasks add (TIME-041); filled for one issue in full.
+    pub time: Option<crate::time::rollup::Time>,
 }
 
 impl IssueView {
@@ -222,8 +224,9 @@ pub(crate) async fn finish_change(
     author: Author,
     records: &[Record],
     mentions: &[UserId],
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
-    change(conn, batch, issue, author, records, mentions, true).await
+    change(conn, batch, issue, author, records, mentions, true, journal).await
 }
 
 /// [`finish_change`] without notification events: for records whose events another path already
@@ -234,10 +237,12 @@ pub(crate) async fn finish_change_quiet(
     issue: &Issue,
     author: Author,
     records: &[Record],
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
-    change(conn, batch, issue, author, records, &[], false).await
+    change(conn, batch, issue, author, records, &[], false, journal).await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn change(
     conn: &mut PgConnection,
     batch: &mut Batch,
@@ -246,17 +251,28 @@ async fn change(
     records: &[Record],
     mentions: &[UserId],
     events: bool,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     if records.is_empty() {
         return Ok(());
     }
+    // What this change leaves besides its history (AUT-006): a scheduled rule may run quiet,
+    // or leave `updated` / `updated by` alone — the version still grows, so nobody overwrites
+    // the change with a stale one.
+    let traces = crate::automation::Traces::current();
+    // The journal eats the same deltas the history writes see (§6.1, AUT-033).
+    journal.feed(issue, records);
     if !issue.is_draft() {
         issue_history::record(&mut *conn, issue.id, author, records).await?;
-        if events {
+        if events && traces.notify {
             crate::notifications::record(&mut *conn, issue, author.user, records, mentions).await?;
         }
     }
-    issues::touch(conn, issue.id, author.user).await?;
+    if traces.stamp {
+        issues::touch(conn, issue.id, author.user).await?;
+    } else {
+        issues::bump(conn, issue.id).await?;
+    }
     batch.issue(issue.id, Change::Updated);
     Ok(())
 }
@@ -298,6 +314,7 @@ pub(crate) async fn describe(
     let mut texts = content::text_values_of(&mut *conn, &ids).await?;
     let subtasks =
         crate::issue_links::subtask_counts(&mut *conn, viewer, &ids, &found_projects).await?;
+    let computed = crate::time::tracking::computed_of(conn, &project_ids).await?;
 
     let mut user_ids: Vec<UserId> = Vec::new();
     let mut group_ids: Vec<GroupId> = Vec::new();
@@ -332,6 +349,9 @@ pub(crate) async fn describe(
                 }
             }
             let editable = rules::editable(f.field.builtin.as_deref())
+                && !computed
+                    .iter()
+                    .any(|spent| spent.project == issue.project_id && spent.field == f.id())
                 && if f.private() {
                     can.update_private
                 } else {
@@ -377,6 +397,7 @@ pub(crate) async fn describe(
             fields: field_views,
             project: project.clone(),
             issue,
+            time: None,
         });
     }
     user_ids.sort_unstable();
@@ -399,6 +420,7 @@ pub(crate) async fn describe(
 async fn one(conn: &mut PgConnection, viewer: &Access, issue: Issue) -> Result<One> {
     let (mut view, mut described) = describe(conn, viewer, vec![issue]).await?.single()?;
     view.parent = crate::issue_links::parent(conn, viewer, view.issue.id).await?;
+    view.time = crate::time::rollup::of(conn, viewer, &view.issue).await?;
     let mut mentioned = view.issue.mentioned_users.clone();
     let mut tokens = view.issue.issue_tokens.clone();
     let mut names = view.issue.file_names.clone();
@@ -528,6 +550,13 @@ pub async fn sweep_drafts(pool: &PgPool, idle: std::time::Duration) -> Result<u6
     let mut total = 0;
     loop {
         let mut conn = pool.acquire().await?;
+        // The drafts of the log-time form nobody touched for a month go with them.
+        prostor_store::time::entries::sweep_drafts(
+            &mut conn,
+            prostor_store::time::entries::DRAFT_IDLE,
+            SWEEP_BATCH,
+        )
+        .await?;
         let done = issues::sweep_empty_drafts(&mut conn, idle, SWEEP_BATCH).await?;
         total += done;
         if done < u64::try_from(SWEEP_BATCH).unwrap_or(u64::MAX) {
@@ -638,6 +667,7 @@ pub struct NewIssue {
 async fn initial_values(
     conn: &mut PgConnection,
     actor: &Access,
+    project: ProjectId,
     fields: &ProjectFields,
     given: &[FieldInput],
     private_update: bool,
@@ -649,7 +679,13 @@ async fn initial_values(
             out.insert(f.id(), value);
         }
     }
-    let schedule = prostor_domain::duration::Schedule::default();
+    let schedule = crate::time::schedule(&mut *conn).await?;
+    // One read when a value came along: the spent field of a project with tracking on.
+    let computed = if given.is_empty() {
+        Vec::new()
+    } else {
+        crate::time::tracking::computed_of(conn, &[project]).await?
+    };
     for input in given {
         let path = format!("fields.{}", input.field);
         let Some(f) = fields.get(input.field) else {
@@ -662,7 +698,12 @@ async fn initial_values(
             );
             continue;
         };
-        if (f.private() && !private_update) || !rules::editable(f.field.builtin.as_deref()) {
+        if (f.private() && !private_update)
+            || !rules::editable(f.field.builtin.as_deref())
+            || computed
+                .iter()
+                .any(|spent| spent.project == project && spent.field == f.id())
+        {
             problems.add(
                 &path,
                 prostor_domain::validation::Rejection::new(
@@ -783,13 +824,16 @@ pub(crate) async fn publish_locked(
         silent: false,
     };
     issue_history::record(tx, issue.id, author, &records).await?;
+    // The publication's own records feed the journal here: this path writes history directly
+    // (§6.1) — the rule records below go through their own finish point.
+    ctx.journal.feed(&published, &records);
     // One `created` event carries everything the publication did, its rules' records included
     // (plan §3.2); their history write stays quiet about events of its own.
     let mut whole = records.clone();
     whole.extend(rule_records.iter().cloned());
     crate::notifications::record_created(tx, &published, author.user, &whole).await?;
     crate::rules::finish_quiet(tx, batch, ctx, &published, &rule_records).await?;
-    crate::issue_links::record_published(tx, batch, author, issue.id).await?;
+    crate::issue_links::record_published(tx, batch, author, issue.id, &mut ctx.journal).await?;
     batch.issue(issue.id, Change::Created);
     // A draft's files were hidden with it: now they are new to everyone else.
     for file in prostor_store::attachments::of_issue(&mut *tx, issue.id).await? {
@@ -831,6 +875,7 @@ pub async fn create(
     let initial = initial_values(
         &mut tx,
         actor,
+        project.id,
         &fields,
         &input.fields,
         private_update,
@@ -890,8 +935,10 @@ pub async fn create(
             .ok_or(Error::NotFound("no such issue"))?;
         // A draft's links have no history; publishing records them on the issues they reach.
         for links in input.links {
+            // A draft's links feed no journal until it is published (LNK-007).
+            let mut quiet = crate::automation::Journal::new();
             crate::issue_links::add_locked(
-                &mut tx, &mut batch, actor, origin, &draft, links, false,
+                &mut tx, &mut batch, actor, origin, &draft, links, false, &mut quiet,
             )
             .await?;
         }
@@ -909,6 +956,25 @@ pub async fn create(
             &draft,
             &mut ctx,
             Record::created(),
+        )
+        .await?;
+        // The machines governing the issue's fields give their initial states (§7.3, AUT-010).
+        crate::automation::machines::entered(
+            pool,
+            &mut tx,
+            &mut batch,
+            &mut ctx.journal,
+            actor,
+            &draft,
+        )
+        .await?;
+        crate::automation::run(
+            pool,
+            &mut tx,
+            &mut batch,
+            &mut ctx.journal,
+            actor,
+            &mut ctx.messages,
         )
         .await?;
         batch.publish(&mut tx).await?;
@@ -947,6 +1013,25 @@ pub async fn publish(
         &issue,
         &mut ctx,
         Record::created(),
+    )
+    .await?;
+    // The machines governing the issue's fields give their initial states (§7.3, AUT-010).
+    crate::automation::machines::entered(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &issue,
+    )
+    .await?;
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
     )
     .await?;
     batch.publish(&mut tx).await?;
@@ -1102,12 +1187,33 @@ pub async fn update(
     }
     let mentions = description_mentions.unwrap_or_default();
     let mut batch = Batch::new();
-    finish_change(&mut tx, &mut batch, &issue, who, &records, &mentions).await?;
+    let mut journal = crate::automation::Journal::new();
+    finish_change(
+        &mut tx,
+        &mut batch,
+        &issue,
+        who,
+        &records,
+        &mentions,
+        &mut journal,
+    )
+    .await?;
+    let mut messages = Vec::new();
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
-    // Texts and audience fire no behavior in P1 (§3.5); the answer carries the field anyway.
+    // The texts themselves fire no built-in behavior (§3.5); what the script rules said rides
+    // the answer all the same.
     let done = get(pool, actor, id).await?;
-    Ok(crate::rules::Answer::plain(done))
+    Ok(crate::rules::Answer { done, messages })
 }
 
 /// A change of one field (ISS-019, FLD-001).
@@ -1151,12 +1257,34 @@ pub async fn set_field(
 ) -> Result<crate::rules::Answer<One>> {
     let mut tx = pool.begin().await?;
     let (issue, _) = lock_for_change(&mut tx, actor, id).await?;
-    let written = set_field_locked(&mut tx, actor, &issue, field, change).await?;
-    let who = author(actor, origin, silent, issue.project_id)?;
+    let mut ctx = crate::rules::Ctx::new(actor);
     let mut batch = Batch::new();
+    let written = set_field_locked(
+        pool,
+        &mut tx,
+        &mut ctx.journal,
+        actor,
+        &issue,
+        field,
+        change,
+    )
+    .await?;
+    // A selector change may reset the states of the machines that select on it (§7.3).
+    if !written.is_empty() {
+        reselect_machines(
+            pool,
+            &mut tx,
+            &mut batch,
+            &mut ctx.journal,
+            actor,
+            &issue,
+            &written.field,
+        )
+        .await?;
+    }
+    let who = author(actor, origin, silent, issue.project_id)?;
     // The behaviors run before the change's own records, so what they change on this issue joins
     // them as one change (§3.5).
-    let mut ctx = crate::rules::Ctx::new(actor);
     let mut rule_records = Vec::new();
     if !written.is_empty() {
         rule_records.extend(
@@ -1178,8 +1306,17 @@ pub async fn set_field(
                 .await?,
         );
     }
-    finish_change(&mut tx, &mut batch, &issue, who, &written.records, &[]).await?;
-    crate::rules::finish(&mut tx, &mut batch, &ctx, &issue, &rule_records).await?;
+    finish_change(
+        &mut tx,
+        &mut batch,
+        &issue,
+        who,
+        &written.records,
+        &[],
+        &mut ctx.journal,
+    )
+    .await?;
+    crate::rules::finish(&mut tx, &mut batch, &mut ctx, &issue, &rule_records).await?;
     // A behavior's own write may have settled the resolution of this issue (1.9b does it).
     if rule_records
         .iter()
@@ -1187,6 +1324,17 @@ pub async fn set_field(
     {
         crate::rules::on_resolution(&mut tx, &mut batch, &mut ctx, &issue, &rule_records).await?;
     }
+    // The script rules of the attached sets run over the whole change, behaviors included
+    // (§6.2), before the change goes live.
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     let done = get(pool, actor, id).await?;
@@ -1200,7 +1348,9 @@ pub async fn set_field(
 /// answers the history records, which the caller writes with [`finish_change`] (a board move uses
 /// it too, BRD-068), and the change itself for the behaviors.
 pub(crate) async fn set_field_locked(
+    pool: &PgPool,
     conn: &mut PgConnection,
+    journal: &mut crate::automation::Journal,
     actor: &Access,
     issue: &Issue,
     field: FieldId,
@@ -1217,15 +1367,17 @@ pub(crate) async fn set_field_locked(
     if f.private() {
         rights::may_update_private(actor, issue.project_id)?;
     }
-    if !rules::editable(f.field.builtin.as_deref()) {
+    if crate::time::tracking::is_computed(conn, issue.project_id, field, f.field.builtin.as_deref())
+        .await?
+    {
         return Err(Error::Conflict("this field is computed"));
     }
+    let schedule = crate::time::schedule(&mut *conn).await?;
     let mut held = values::of_issue(&mut *conn, issue, &fields).await?;
     let old = held.get(&field).cloned();
     let new = match change {
         FieldChange::Set(input) => {
-            rules::parse(f.kind, input, prostor_domain::duration::Schedule::default())
-                .map_err(|r| Error::rejected("value", r))?
+            rules::parse(f.kind, input, schedule).map_err(|r| Error::rejected("value", r))?
         }
         FieldChange::Add(ids) | FieldChange::Remove(ids) if !f.kind.multi => {
             let _ = ids;
@@ -1246,6 +1398,36 @@ pub(crate) async fn set_field_locked(
         rules::check_not_empty(f.attached.can_be_empty, new.as_ref())
             .map_err(|r| Error::rejected("value", r))?;
     }
+    // A governed field takes only declared transitions, from whatever source tried (§7.3,
+    // AUT-010); the step the gate allows joins the journal for the engine's hooks.
+    if !issue.is_draft()
+        && !f.kind.multi
+        && matches!(f.kind.kind, FieldKind::State | FieldKind::Enum)
+    {
+        let names =
+            values::value_names(&mut *conn, f.kind.kind, &[old.as_ref(), new.as_ref()]).await?;
+        let name_of = |value: Option<&Value>| -> Option<String> {
+            value
+                .and_then(|value| value.refs().first())
+                .and_then(|id| names.get(id).cloned())
+        };
+        let held_names =
+            crate::automation::machines::held_names(&mut *conn, issue, &fields).await?;
+        let verdict = crate::automation::machines::gate(
+            pool,
+            conn,
+            actor,
+            issue,
+            &f,
+            name_of(old.as_ref()).as_deref(),
+            name_of(new.as_ref()).as_deref(),
+            &held_names,
+        )
+        .await?;
+        for step in verdict.steps {
+            journal.note(issue, step);
+        }
+    }
     let mut records = Vec::new();
     records.extend(values::write(&mut *conn, issue.id, &f, old.as_ref(), new.as_ref()).await?);
     if !records.is_empty() && f.kind.kind == FieldKind::State {
@@ -1264,13 +1446,39 @@ pub(crate) async fn set_field_locked(
     })
 }
 
+/// A selector change that resets a foreign state (§7.3, AUT-012): called by the write paths
+/// with their own batch and journal, after the selector itself landed.
+pub(crate) async fn reselect_machines(
+    pool: &PgPool,
+    conn: &mut PgConnection,
+    batch: &mut Batch,
+    journal: &mut crate::automation::Journal,
+    actor: &Access,
+    issue: &Issue,
+    field: &values::ProjectField,
+) -> Result<()> {
+    crate::automation::machines::reselect(pool, conn, batch, journal, actor, issue, field).await
+}
+
 /// Deletes an issue (ISS-028): it disappears from every list and stays whole for the trash (P2).
 /// A draft goes for good.
 pub async fn delete(pool: &PgPool, actor: &Access, origin: Origin, id: IssueId) -> Result<()> {
     let mut tx = pool.begin().await?;
     let (issue, _) = lock_for_change(&mut tx, actor, id).await?;
     let mut batch = Batch::new();
-    delete_conn(&mut tx, &mut batch, actor, origin, &issue).await?;
+    let mut journal = crate::automation::Journal::new();
+    delete_conn(&mut tx, &mut batch, actor, origin, &issue, &mut journal).await?;
+    // The removal is a change like any other (§6.1): the attached sets' rules see it — the
+    // deletion veto that acts on it arrives with the removal trigger (2.3c-3).
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut Vec::new(),
+    )
+    .await?;
     if !batch.is_empty() {
         batch.publish(&mut tx).await?;
     }
@@ -1286,6 +1494,7 @@ pub(crate) async fn delete_conn(
     actor: &Access,
     origin: Origin,
     issue: &Issue,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     if issue.is_draft() {
         let keys = prostor_store::attachments::keys_of_issues(&mut *conn, &[issue.id]).await?;
@@ -1301,6 +1510,7 @@ pub(crate) async fn delete_conn(
             &[Record::deleted()],
         )
         .await?;
+        journal.feed(issue, &[Record::deleted()]);
         batch.issue(issue.id, Change::Deleted);
     }
     Ok(())
@@ -1356,18 +1566,35 @@ pub async fn set_vote(pool: &PgPool, viewer: &Access, id: IssueId, on: bool) -> 
         Err(VoteRefusal::Draft) => return Err(Error::Conflict("a draft takes no votes")),
         Ok(()) => {}
     }
-    set_vote_conn(&mut tx, viewer, &issue, on).await?;
+    let mut journal = crate::automation::Journal::new();
+    set_vote_conn(&mut tx, viewer, &issue, on, &mut journal).await?;
+    // The rules hear the vote as any other change (AUT-099, AUT-100): a blocking check vetoes
+    // it, and the block's refusal rolls the whole transaction back.
+    let mut batch = Batch::new();
+    let mut messages = Vec::new();
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        viewer,
+        &mut messages,
+    )
+    .await?;
+    batch.publish(&mut tx).await?;
     tx.commit().await?;
     Ok(())
 }
 
 /// The vote write of a checked issue inside the caller's transaction (step 2.1 §4.3); the
-/// apply runs `may_vote` itself so its refusal can name the reason (`cmd_own_issue_vote`).
+/// apply runs `may_vote` itself so its refusal can name the reason (`cmd_own_issue_vote`). The
+/// vote delta joins the caller's journal, so the engine's next pass hears it.
 pub(crate) async fn set_vote_conn(
     conn: &mut PgConnection,
     viewer: &Access,
     issue: &Issue,
     on: bool,
+    journal: &mut crate::automation::Journal,
 ) -> Result<()> {
     let changed = if on {
         issues::vote(&mut *conn, issue.id, viewer.user()).await?
@@ -1375,6 +1602,11 @@ pub(crate) async fn set_vote_conn(
         issues::unvote(&mut *conn, issue.id, viewer.user()).await?
     };
     if changed {
+        if on {
+            journal.feed_votes(issue, &[viewer.user()], &[]);
+        } else {
+            journal.feed_votes(issue, &[], &[viewer.user()]);
+        }
         bump(conn, issue.id).await?;
         crate::notifications::record_vote(conn, issue, viewer.user(), on).await?;
         // Auto-watch (ISS-030): a vote makes the voter a watcher by their own switch's word.

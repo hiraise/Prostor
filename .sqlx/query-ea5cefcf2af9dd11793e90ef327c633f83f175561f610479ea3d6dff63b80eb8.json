@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select s.id as set_id, s.machine_name as set_machine_name,\n                  m.id as module_id, m.name as module_name, mp.project_id\n           from rule_module_projects mp\n           join rule_modules m on m.id = mp.module_id\n           join rule_sets s on s.id = m.rule_set_id\n           join projects p on p.id = mp.project_id\n           where mp.enabled and m.kind = 'on-schedule' and p.archived_at is null\n             and not exists (\n                 select 1 from scheduled_runs r\n                 where r.module_id = m.id and r.project_id = mp.project_id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "set_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "set_machine_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "machine_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "module_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_modules",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "module_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rule_modules",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_module_projects",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ea5cefcf2af9dd11793e90ef327c633f83f175561f610479ea3d6dff63b80eb8"
+}

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update rule_sets set\n            title = coalesce($2, title),\n            auto_attach = coalesce($3, auto_attach),\n            settings_decl = coalesce($4, settings_decl),\n            messages = coalesce($5, messages),\n            updated_by = $6, updated_at = now()\n         where id = $1\n           and (coalesce($2, title) is distinct from title\n                or coalesce($3, auto_attach) is distinct from auto_attach\n                or coalesce($4, settings_decl) is distinct from settings_decl\n                or coalesce($5, messages) is distinct from messages)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Bool",
+        "Jsonb",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8b1db5449934eade80c979af80e2bf18466f8c035f59ae600cfe38f15687df40"
+}

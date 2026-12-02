@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update time_entries set type_id = null, version = version + 1\n         where id in (select id from time_entries where type_id = $1 limit $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "124f0c5da081d2829534310e17e97f79a3a1ff8d7414f4b7b609db69773be4d4"
+}

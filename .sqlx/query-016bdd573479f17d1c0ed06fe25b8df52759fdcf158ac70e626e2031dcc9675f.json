@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update rule_module_projects set enabled = $3\n         where project_id = $1 and module_id = $2 and enabled <> $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "016bdd573479f17d1c0ed06fe25b8df52759fdcf158ac70e626e2031dcc9675f"
+}

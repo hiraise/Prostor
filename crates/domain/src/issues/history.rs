@@ -23,16 +23,21 @@
 //! - `boards`: the board place that was left and the one that was joined,
 //!   `{"board": {"id", "name"}, "sprint": {"id", "name"}}` (no `sprint` on a sprintless board),
 //!   with the names they had, so a deleted board stays readable (HIST-002, BRD-025).
+//! - `time_added`, `time_edited`, `time_deleted`, `time_restored`: nothing, except an edit: what
+//!   changed, before and after — `{"minutes", "date", "type", "author", "attributes"}` with the
+//!   members that moved, and `"description": true` when the text changed, never the texts
+//!   (TIME-032); the record names the entry (TIME-034).
 
 use serde_json::{Value as Json, json};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 
 use super::values::Value;
-use crate::{BoardId, CommentId, FieldId, GroupId, ProjectId, SprintId, UserId};
+use time::Date;
 
-/// Kinds of records (HIST-002). Links, attachments, boards and work items add theirs with their
-/// steps.
+use crate::{BoardId, CommentId, FieldId, GroupId, ProjectId, SprintId, TimeEntryId, UserId};
+
+/// Kinds of records (HIST-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChangeKind {
     Created,
@@ -56,10 +61,15 @@ pub enum ChangeKind {
     Links,
     /// Added to or removed from a board (HIST-002).
     Boards,
+    /// Time was logged: the stream shows the entry (TIME-034).
+    TimeAdded,
+    TimeEdited,
+    TimeDeleted,
+    TimeRestored,
 }
 
 impl ChangeKind {
-    pub const ALL: [ChangeKind; 17] = [
+    pub const ALL: [ChangeKind; 21] = [
         ChangeKind::Created,
         ChangeKind::Summary,
         ChangeKind::Description,
@@ -77,6 +87,10 @@ impl ChangeKind {
         ChangeKind::Attachments,
         ChangeKind::Links,
         ChangeKind::Boards,
+        ChangeKind::TimeAdded,
+        ChangeKind::TimeEdited,
+        ChangeKind::TimeDeleted,
+        ChangeKind::TimeRestored,
     ];
 
     pub fn key(self) -> &'static str {
@@ -98,6 +112,10 @@ impl ChangeKind {
             ChangeKind::Attachments => "attachments",
             ChangeKind::Links => "links",
             ChangeKind::Boards => "boards",
+            ChangeKind::TimeAdded => "time_added",
+            ChangeKind::TimeEdited => "time_edited",
+            ChangeKind::TimeDeleted => "time_deleted",
+            ChangeKind::TimeRestored => "time_restored",
         }
     }
 
@@ -109,6 +127,17 @@ impl ChangeKind {
                 | ChangeKind::CommentEdited
                 | ChangeKind::CommentDeleted
                 | ChangeKind::CommentRestored
+        )
+    }
+
+    /// Records about a time entry, which name it.
+    pub fn is_time_entry(self) -> bool {
+        matches!(
+            self,
+            ChangeKind::TimeAdded
+                | ChangeKind::TimeEdited
+                | ChangeKind::TimeDeleted
+                | ChangeKind::TimeRestored
         )
     }
 
@@ -173,6 +202,8 @@ pub struct Record {
     pub field: Option<FieldId>,
     /// The comment of a comment record.
     pub comment: Option<CommentId>,
+    /// The time entry of a time record.
+    pub entry: Option<TimeEntryId>,
     pub removed: Option<Json>,
     pub added: Option<Json>,
 }
@@ -183,6 +214,7 @@ impl Record {
             kind,
             field: None,
             comment: None,
+            entry: None,
             removed: None,
             added: None,
         }
@@ -199,6 +231,7 @@ impl Record {
             kind: ChangeKind::Created,
             field: None,
             comment: None,
+            entry: None,
             removed: None,
             added: Some(json!({ "clone_of": { "id": source } })),
         }
@@ -225,6 +258,7 @@ impl Record {
             kind: ChangeKind::Boards,
             field: None,
             comment: None,
+            entry: None,
             removed: left.map(BoardPlace::json),
             added: joined.map(BoardPlace::json),
         })
@@ -236,6 +270,7 @@ impl Record {
             kind,
             field: None,
             comment: None,
+            entry: None,
             removed: Some(json!(old)),
             added: Some(json!(new)),
         })
@@ -254,6 +289,7 @@ impl Record {
             kind: ChangeKind::Field,
             field: Some(field),
             comment: None,
+            entry: None,
             removed: Some(Json::Array(logged(removed.as_ref(), &name_of))),
             added: Some(Json::Array(logged(added.as_ref(), &name_of))),
         })
@@ -265,6 +301,7 @@ impl Record {
             kind: ChangeKind::Project,
             field: None,
             comment: None,
+            entry: None,
             removed: Some(from.json()),
             added: Some(to.json()),
         }
@@ -276,6 +313,7 @@ impl Record {
             kind: ChangeKind::Tags,
             field: None,
             comment: None,
+            entry: None,
             removed: Some(json!(removed)),
             added: Some(json!(added)),
         })
@@ -291,6 +329,7 @@ impl Record {
             kind: ChangeKind::Visibility,
             field: None,
             comment: None,
+            entry: None,
             removed: Some(json!({ "users": old.0, "groups": old.1 })),
             added: Some(json!({ "users": new.0, "groups": new.1 })),
         })
@@ -363,6 +402,113 @@ impl Record {
             added: Some(list(added)),
             ..Self::bare(ChangeKind::Attachments)
         })
+    }
+}
+
+/// The values an entry's lists carry: one `(list, value)` per list.
+pub type ListValues<'a> = &'a [(i64, i64)];
+
+/// What a time entry was and what it becomes, for a `time_edited` record: `(before, after)` of
+/// each member (TIME-032).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeEdit<'a> {
+    pub author: (UserId, UserId),
+    pub date: (Date, Date),
+    pub minutes: (i32, i32),
+    pub r#type: (Option<i64>, Option<i64>),
+    /// What the lists carried, before and after.
+    pub attributes: (ListValues<'a>, ListValues<'a>),
+    /// Whether the description changed.
+    pub description: bool,
+}
+
+impl Record {
+    /// Time was logged (TIME-034): the stream shows the entry the record names.
+    pub fn time_added(entry: TimeEntryId) -> Self {
+        Self::of_entry(ChangeKind::TimeAdded, entry)
+    }
+
+    /// An entry was edited (TIME-032): what changed, before and after — only the members that
+    /// moved; the description is a flag, never a text. `None` when nothing changed.
+    pub fn time_edited(entry: TimeEntryId, edit: TimeEdit<'_>) -> Option<Self> {
+        let mut removed = serde_json::Map::new();
+        let mut added = serde_json::Map::new();
+        let mut both = |key: &str, old: Json, new: Json| {
+            removed.insert(key.to_owned(), old);
+            added.insert(key.to_owned(), new);
+        };
+        if edit.author.0 != edit.author.1 {
+            both("author", json!(edit.author.0), json!(edit.author.1));
+        }
+        if edit.date.0 != edit.date.1 {
+            // The user's calendar day, as it is sent (`YYYY-MM-DD`).
+            both(
+                "date",
+                json!(edit.date.0.to_string()),
+                json!(edit.date.1.to_string()),
+            );
+        }
+        if edit.minutes.0 != edit.minutes.1 {
+            both("minutes", json!(edit.minutes.0), json!(edit.minutes.1));
+        }
+        if edit.r#type.0 != edit.r#type.1 {
+            both("type", json!(edit.r#type.0), json!(edit.r#type.1));
+        }
+        let pairs = |values: &[(i64, i64)]| {
+            let mut values = values.to_vec();
+            values.sort_unstable();
+            values
+        };
+        if pairs(edit.attributes.0) != pairs(edit.attributes.1) {
+            let list = |values: &[(i64, i64)]| {
+                Json::Array(
+                    pairs(values)
+                        .into_iter()
+                        .map(|(list, value)| json!({ "list": list, "value": value }))
+                        .collect(),
+                )
+            };
+            both(
+                "attributes",
+                list(edit.attributes.0),
+                list(edit.attributes.1),
+            );
+        }
+        if edit.description {
+            both("description", json!(true), json!(true));
+        }
+        if removed.is_empty() {
+            return None;
+        }
+        Some(Self {
+            kind: ChangeKind::TimeEdited,
+            field: None,
+            comment: None,
+            entry: Some(entry),
+            removed: Some(Json::Object(removed)),
+            added: Some(Json::Object(added)),
+        })
+    }
+
+    /// An entry was deleted to a placeholder: its minutes left the sums (TIME-033).
+    pub fn time_deleted(entry: TimeEntryId) -> Self {
+        Self::of_entry(ChangeKind::TimeDeleted, entry)
+    }
+
+    /// A deleted entry was restored: its minutes returned (TIME-033).
+    pub fn time_restored(entry: TimeEntryId) -> Self {
+        Self::of_entry(ChangeKind::TimeRestored, entry)
+    }
+
+    fn of_entry(kind: ChangeKind, entry: TimeEntryId) -> Self {
+        Self {
+            kind,
+            field: None,
+            comment: None,
+            entry: Some(entry),
+            removed: None,
+            added: None,
+        }
     }
 }
 
@@ -616,6 +762,76 @@ mod tests {
         assert_eq!(
             read_ref(&json!({ "id": 4, "name": "shot.png" })),
             Some((4, Some("shot.png".to_owned())))
+        );
+    }
+
+    #[test]
+    fn hist_002_time_records_name_their_entry() {
+        for kind in [
+            ChangeKind::TimeAdded,
+            ChangeKind::TimeEdited,
+            ChangeKind::TimeDeleted,
+            ChangeKind::TimeRestored,
+        ] {
+            assert!(kind.is_time_entry());
+            assert!(!kind.is_comment());
+            assert_eq!(ChangeKind::parse(kind.key()), Some(kind));
+        }
+        let added = Record::time_added(7);
+        assert_eq!(added.kind, ChangeKind::TimeAdded);
+        assert_eq!(added.entry, Some(7));
+        assert_eq!(added.comment, None);
+        assert_eq!((added.removed, added.added), (None, None));
+        assert_eq!(Record::time_deleted(7).kind, ChangeKind::TimeDeleted);
+        assert_eq!(Record::time_restored(7).entry, Some(7));
+        assert_eq!(Record::created().entry, None);
+        assert_eq!(Record::deleted().entry, None);
+
+        let same = TimeEdit {
+            author: (1, 1),
+            date: (date!(2026 - 11 - 03), date!(2026 - 11 - 03)),
+            minutes: (30, 30),
+            r#type: (Some(4), Some(4)),
+            attributes: (&[(2, 9), (1, 5)], &[(1, 5), (2, 9)]),
+            description: false,
+        };
+        assert_eq!(Record::time_edited(7, same), None, "nothing moved");
+
+        let edited = Record::time_edited(
+            7,
+            TimeEdit {
+                author: (1, 2),
+                date: (date!(2026 - 11 - 03), date!(2026 - 11 - 04)),
+                minutes: (30, 45),
+                r#type: (Some(4), None),
+                attributes: (&[(1, 5)], &[(1, 6), (2, 9)]),
+                description: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(edited.kind, ChangeKind::TimeEdited);
+        assert_eq!(edited.entry, Some(7));
+        assert_eq!(
+            edited.removed,
+            Some(json!({
+                "author": 1,
+                "date": "2026-11-03",
+                "minutes": 30,
+                "type": 4,
+                "attributes": [{"list": 1, "value": 5}],
+                "description": true,
+            }))
+        );
+        assert_eq!(
+            edited.added,
+            Some(json!({
+                "author": 2,
+                "date": "2026-11-04",
+                "minutes": 45,
+                "type": null,
+                "attributes": [{"list": 1, "value": 6}, {"list": 2, "value": 9}],
+                "description": true,
+            }))
         );
     }
 

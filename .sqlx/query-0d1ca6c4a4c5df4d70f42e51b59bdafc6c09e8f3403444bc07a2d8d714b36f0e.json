@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into time_entries\n             (project_id, issue_id, author_id, creator_id, date, minutes, type_id, html,\n              render_version, origin)\n         values ($1, $2, $3, $3, $4, 30, $5, '', 1, 'web') returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entries",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0d1ca6c4a4c5df4d70f42e51b59bdafc6c09e8f3403444bc07a2d8d714b36f0e"
+}

@@ -52,6 +52,10 @@ export const errorText: Record<ErrorCode | ClientErrorCode, () => string> = {
     en: 'The file or text is too large.',
     ru: 'Файл или текст слишком большой.',
   }),
+  aut_package_too_large: msg({
+    en: 'The automation package is over a limit: 64 MB archive, 256 entries, 512 KB per module.',
+    ru: 'Пакет автоматизации превышает лимит: архив 64 МБ, 256 файлов, 512 КБ на модуль.',
+  }),
   unsupported_media_type: msg({
     en: 'The request format is not supported.',
     ru: 'Формат запроса не поддерживается.',
@@ -83,6 +87,10 @@ export const errorText: Record<ErrorCode | ClientErrorCode, () => string> = {
   hierarchy_conflict: msg({
     en: 'Some issues have several links of this type to a parent, or the links form a loop.',
     ru: 'У некоторых задач несколько родителей по этому типу, или связи образуют петлю.',
+  }),
+  time_tracking_off: msg({
+    en: 'Time tracking is off in this project.',
+    ru: 'В этом проекте выключен учёт времени.',
   }),
   gravatar_not_found: msg({
     en: 'Gravatar has no picture for your email address.',

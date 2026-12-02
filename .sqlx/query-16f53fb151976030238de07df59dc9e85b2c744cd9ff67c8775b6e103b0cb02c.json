@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into rule_modules\n                     (rule_set_id, name, kind, text, override_text, start_disabled, updated_by)\n                 values ($1, $2, $3, $4, null, $5,\n                         (select id from users where builtin = 'automation' limit 1))\n                 on conflict (rule_set_id, name) do update set\n                    kind = excluded.kind,\n                    text = case when rule_modules.override_text is null\n                                then excluded.text else rule_modules.text end,\n                    start_disabled = excluded.start_disabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "16f53fb151976030238de07df59dc9e85b2c744cd9ff67c8775b6e103b0cb02c"
+}

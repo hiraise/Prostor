@@ -142,6 +142,10 @@ export const problems: Record<QueryProblemCode, () => string> = {
     en: 'issues cannot be sorted by this',
     ru: 'по этому задачи не сортируются',
   }),
+  entry_group_op: msg({
+    en: 'inside the parentheses conditions are joined with "and" only',
+    ru: 'внутри скобок условия соединяются только „и“',
+  }),
   too_many_sort_keys: msg({ en: 'too many sort keys', ru: 'слишком много ключей сортировки' }),
   deleted_reference: msg({ en: 'this was deleted', ru: 'это удалено' }),
   same_field_twice: msg({

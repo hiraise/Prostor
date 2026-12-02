@@ -398,6 +398,9 @@ pub async fn create(
     )
     .await?;
     rules::seed_project(&mut tx, id, input.template).await?;
+    // AUT-021: the sets flagged to attach to every new project join it here, deduplicated
+    // against whatever the template already attached (§6.4).
+    crate::automation::attach_new_project(&mut tx, actor.user(), id).await?;
     // PRJ-019, NTF-027: the creator is subscribed to the project's "unassigned" search, for new
     // items only.
     if let Some(search) =
@@ -786,6 +789,7 @@ pub async fn run_deletion(pool: &PgPool, job: ProjectDeletion) -> Result<(), Job
         crate::files::queue_removal(&mut tx, keys)
             .await
             .map_err(|e| JobError::Retry(e.to_string()))?;
+        prostor_store::time::entries::delete_entries_of_issues(&mut tx, &batch).await?;
         prostor_store::issues::delete_ids(&mut tx, &batch).await?;
         tx.commit().await?;
     }

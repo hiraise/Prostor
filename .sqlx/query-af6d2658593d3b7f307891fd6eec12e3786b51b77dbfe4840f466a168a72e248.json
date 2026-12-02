@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into time_entry_values (entry_id, attribute_id, value_id)\n         select $1, given.attribute_id, given.value_id\n         from unnest($2::bigint[], $3::bigint[]) as given(attribute_id, value_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af6d2658593d3b7f307891fd6eec12e3786b51b77dbfe4840f466a168a72e248"
+}

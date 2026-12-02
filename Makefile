@@ -24,9 +24,12 @@ QUIET := python3 tools/quiet.py
 BENCH_PROFILE ?= perf
 # Loopback port of the benchmark's database; another project's container may hold the default.
 BENCH_PORT ?= 5450
+# A loaded Mac falls asleep mid-run (D-060); `caffeinate` keeps it awake. Linux has no such
+# tool and needs none, so there the long targets run as they are.
+AWAKE := $(if $(shell command -v caffeinate 2>/dev/null),caffeinate -i,)
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor setup dev dev-server dev-web web size build run check check-fast fmt test nextest clippy web-test wasm e2e e2e-run bench bench-stress bench-down api db-up db-down db-reset db-migrate db-prepare clean
+.PHONY: help doctor setup dev dev-server dev-web web size build run check check-fast fmt test nextest clippy web-test wasm e2e e2e-run bench bench-server bench-stress bench-down api db-up db-down db-reset db-migrate db-prepare sqlx-check clean
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -68,33 +71,39 @@ build: web ## Build the release binary with the web app inside: target/release/p
 run: build ## Run the release binary: http://127.0.0.1:7700
 	./target/release/prostor
 
-# The stages every check runs; `check` adds the web build, the shell size and e2e on a fresh database (D-060).
+# The stages of the gate; `check` adds the web build, the shell size and e2e on a fresh
+# database (D-060). A label prefixed & runs in a parallel lane, started as soon as the walk
+# reaches it; ! is a barrier - every & stage must pass before it runs. The web stages go
+# first, so they overlap the Rust ones. The sqlx cache is not in the gate (D-060): refresh
+# it with `make db-prepare` after changing SQL, verify with `make sqlx-check`.
 CHECK_STAGES := \
+  '&web lint: $(NPM) run -s lint' \
+  '&web types: $(NPM) run -s typecheck' \
+  '&web tests: $(NPM) run -s test' \
+  '&api types: $(NPM) run -s api:check' \
   'fmt: cargo fmt --check' \
   'clippy: cargo clippy --all-targets --locked' \
-  'rust tests: cargo nextest run --locked' \
-  'sqlx cache: cargo sqlx prepare --workspace --check -- --all-targets' \
-  'web lint: $(NPM) run -s lint' \
-  'web types: $(NPM) run -s typecheck' \
-  'web tests: $(NPM) run -s test' \
-  'api types: $(NPM) run -s api:check'
+  'rust tests: cargo nextest run --locked'
+
+CHECK_BUILD_STAGES := \
+  '&web build: $(NPM) run -s build' \
+  '!shell size: python3 tools/web_size.py' \
+  '!e2e: $(MAKE) --no-print-directory e2e-run'
 
 check: db-migrate wasm ## Everything that must be green before a commit (needs Docker); log in target/logs/check.log
-	@$(QUIET) --name check \
+	@$(AWAKE) $(QUIET) --name check \
 	  $(CHECK_STAGES) \
-	  'web build: $(NPM) run -s build' \
-	  'shell size: python3 tools/web_size.py' \
-	  'e2e: $(MAKE) --no-print-directory e2e-run'
+	  $(CHECK_BUILD_STAGES)
 
-check-fast: db-migrate wasm ## The same stages without the web build, the shell size and e2e: the fix-rerun loop of a finishing session (the full check stays the pre-commit gate)
-	@$(QUIET) --name check-fast $(CHECK_STAGES)
+check-fast: db-migrate wasm ## The same stages without the web build, the shell size and e2e: only while e2e cannot run; never a step before check, which repeats all it ran (D-060)
+	@$(AWAKE) $(QUIET) --name check-fast $(CHECK_STAGES)
 
 fmt: ## Format all code
 	cargo fmt
 	$(NPM) run -s format
 
 test: db-migrate wasm ## Run all tests
-	@$(QUIET) --name test 'rust tests: cargo nextest run' 'web tests: $(NPM) run -s test'
+	@$(AWAKE) $(QUIET) --name test 'rust tests: cargo nextest run' 'web tests: $(NPM) run -s test'
 
 nextest: db-migrate ## Rust tests, short output. ARGS="-p prostor-service --test search qry_013"
 	@$(QUIET) --name nextest 'rust tests: cargo nextest run --no-fail-fast $(ARGS)'
@@ -106,7 +115,7 @@ web-test: wasm ## Web tests, short output. ARGS="src/lib/query"
 	@$(QUIET) --name web-test 'web tests: $(NPM) run -s test -- $(ARGS)'
 
 e2e: db-up wasm ## Run the end-to-end tests (Playwright) against a fresh database
-	@$(QUIET) --name e2e \
+	@$(AWAKE) $(QUIET) --name e2e \
 	  'web build: $(NPM) run -s build' \
 	  'shell size: python3 tools/web_size.py' \
 	  'e2e: $(MAKE) --no-print-directory e2e-run'
@@ -119,7 +128,7 @@ e2e-run:
 	rm -rf web/.playwright/files
 	cd web && PROSTOR_E2E_DATABASE_URL=$(E2E_DATABASE_URL) npx playwright test
 
-bench: ## Measure the performance budget on the target dataset (100k issues), then stop its database. Options: BENCH_ARGS=--help, BENCH_KEEP=1, BENCH_PROFILE=release, BENCH_PORT
+bench: ## The budget on the target dataset (100k issues) on this machine — a smoke run; the numbers that count come from the server (D-081). Options: BENCH_ARGS=--help, BENCH_KEEP=1, BENCH_PROFILE=release, BENCH_PORT
 	@PROSTOR_BENCH_PORT=$(BENCH_PORT) $(BENCH_COMPOSE) --progress quiet up -d --wait
 	@set -o pipefail; SQLX_OFFLINE=true PROSTOR_BENCH_DATABASE_URL=postgres://prostor:prostor@127.0.0.1:$(BENCH_PORT)/prostor_bench cargo run --profile $(BENCH_PROFILE) --locked -p prostor-bench -- $(BENCH_ARGS) 2>&1 | $(QUIET) --filter; \
 	status=$$?; [ -n "$(BENCH_KEEP)" ] || $(BENCH_COMPOSE) --progress quiet down; exit $$status
@@ -152,7 +161,10 @@ db-migrate: db-up ## Apply migrations to the dev database
 	@sqlx migrate run --source $(MIGRATIONS)
 
 db-prepare: db-migrate ## Save compile-time query checks to .sqlx/ (after changing SQL)
-	@$(QUIET) --name db-prepare 'sqlx cache: cargo sqlx prepare --workspace -- --all-targets'
+	@$(AWAKE) $(QUIET) --name db-prepare 'sqlx cache: cargo sqlx prepare --workspace -- --all-targets'
+
+sqlx-check: db-migrate ## Verify the committed .sqlx/ against the database without refreshing it (not in the gate, D-060)
+	@$(AWAKE) $(QUIET) --name sqlx-check 'sqlx cache: cargo sqlx prepare --workspace --check -- --all-targets'
 
 clean: ## Remove build outputs
 	cargo clean

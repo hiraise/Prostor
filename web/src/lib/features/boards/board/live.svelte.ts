@@ -92,7 +92,7 @@ export class BoardLive {
       case 'issue':
         if (event.change === 'deleted') {
           this.#pending.delete(id);
-          model.forget(id);
+          model.deleted(id);
         } else this.#queue(id);
         return;
       case 'card_order': {

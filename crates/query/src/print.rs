@@ -86,8 +86,14 @@ fn print_expr(expr: &Expr, out: &mut String) {
             } else {
                 push_atom(&cond.name, Role::Name, false, out);
             }
+            // `запись (…)`: the group follows its name with no colon.
+            let group = cond.op == Op::Is
+                && cond.items.len() == 1
+                && !cond.items[0].excluded
+                && matches!(cond.items[0].kind, ItemKind::Group(_));
             match cond.op {
-                Op::Is => out.push_str(": "),
+                Op::Is if !group => out.push_str(": "),
+                Op::Is => {}
                 op => {
                     out.push(' ');
                     out.push_str(op.as_str());
@@ -111,6 +117,11 @@ fn print_expr(expr: &Expr, out: &mut String) {
                         if let Some(to) = to {
                             push_atom(to, Role::Value, false, out);
                         }
+                    }
+                    ItemKind::Group(inner) => {
+                        out.push_str(if group { " (" } else { "(" });
+                        print_expr(inner, out);
+                        out.push(')');
                     }
                 }
             }

@@ -39,5 +39,18 @@
     { "minutes": 480, "en": "1d 30m", "ru": "1д 30м", "day": 450 },
     { "minutes": 2250, "en": "1w", "ru": "1н", "day": 450 },
     { "minutes": -5, "en": "0m", "ru": "0м" }
+  ],
+  "formats": [
+    { "minutes": 0, "format": "hours", "en": "0m", "ru": "0м" },
+    { "minutes": 0, "format": "days", "en": "0h", "ru": "0ч" },
+    { "minutes": -5, "format": "days", "en": "0h", "ru": "0ч" },
+    { "minutes": 90, "format": "hours", "en": "1h 30m", "ru": "1ч 30м" },
+    { "minutes": 3544, "format": "hours", "en": "59h 4m", "ru": "59ч 4м" },
+    { "minutes": 2400, "format": "hours", "en": "40h", "ru": "40ч" },
+    { "minutes": 90, "format": "days", "en": "1h", "ru": "1ч" },
+    { "minutes": 615, "format": "days", "en": "1d 2h", "ru": "1д 2ч" },
+    { "minutes": 3544, "format": "days", "en": "7d 3h", "ru": "7д 3ч" },
+    { "minutes": 2400, "format": "days", "en": "5d", "ru": "5д" },
+    { "minutes": 960, "format": "days", "en": "2d 1h", "ru": "2д 1ч", "day": 450 }
   ]
 }

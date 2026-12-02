@@ -1,0 +1,17 @@
+[package]
+name = "prostor-script"
+description = "prostor automation sandbox: the QuickJS runtime with limits, module loading, the TS strip and compile-time rule validation (no I/O of its own)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No I/O, no clock, no database: the engine calls in through [`Host`], the crate calls back with
+# captured console lines and validation problems (D-073).
+[dependencies]
+prostor-domain.workspace = true
+rquickjs.workspace = true
+swc_next_type_strip.workspace = true
+cron.workspace = true
+serde.workspace = true
+serde_json.workspace = true

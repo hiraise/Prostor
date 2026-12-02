@@ -19,6 +19,7 @@ use prostor_store::content::{self, Rendered};
 use prostor_store::issues::{self, Issue};
 use prostor_store::jobs::{self, Enqueue, JobError, JobKind};
 use prostor_store::projects::{self, Project};
+use prostor_store::time::entries as store_entries;
 use prostor_store::uploads::{self, Upload};
 use prostor_store::users::{self, User};
 use serde::{Deserialize, Serialize};
@@ -329,6 +330,23 @@ pub async fn run_render(pool: &PgPool, job: RenderJob) -> Result<(), JobError> {
             .map_err(job_error)?;
         for ((id, _), r) in batch.iter().zip(&rendered) {
             content::set_comment(&mut tx, *id, &with_version(r, version)).await?;
+        }
+        tx.commit().await?;
+        after = last;
+    }
+    let mut after = 0;
+    loop {
+        let batch = store_entries::stale_entries(pool, version, after, RENDER_BATCH).await?;
+        let Some(last) = batch.last().map(|(id, _)| *id) else {
+            break;
+        };
+        let mut tx = pool.begin().await?;
+        let texts: Vec<String> = batch.iter().map(|(_, t)| t.clone()).collect();
+        let rendered = prepare_many(&mut tx, &texts, Profile::Full)
+            .await
+            .map_err(job_error)?;
+        for ((id, _), r) in batch.iter().zip(&rendered) {
+            store_entries::set_entry_render(&mut tx, *id, &with_version(r, version)).await?;
         }
         tx.commit().await?;
         after = last;

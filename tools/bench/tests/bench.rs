@@ -113,6 +113,17 @@ async fn a_small_dataset_runs_every_scenario() {
     }
     let catalog = Arc::new(Catalog::load(&mut conn).await.unwrap());
     assert_eq!(catalog.priorities.len(), 5);
+    // Every variant gets an issue here (step 2.3 §9): a variant with none would send its
+    // request as "author 0" and fail far from the cause, as a 401.
+    assert!(
+        !catalog.script_issues.is_empty(),
+        "the small dataset gives the script rule an open issue"
+    );
+    assert!(
+        !catalog.machine_issues.is_empty(),
+        "the small dataset gives the machine an open issue ({} projects hold it)",
+        catalog.machine_projects.len()
+    );
     // Positions follow the ranks of the values: the first is the highest priority.
     assert_eq!(catalog.priority_order.len(), 5);
     assert_eq!(catalog.priority_order[0], catalog.urgent[..1]);

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into project_time_values (project_id, value_id)\n         select project, v.id from unnest($2::bigint[]) as project\n         cross join time_attribute_values v\n         where v.attribute_id = $1 and v.project_id is null\n         on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "81cf56a186b501a8895a6853799e60ca3135979cebc5d25295f983fd01fe173e"
+}

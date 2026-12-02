@@ -48,6 +48,15 @@ pub enum Permission {
     AttachmentCreate,
     AttachmentUpdate,
     AttachmentDelete,
+    // Automation and extension content (ACC-043).
+    AutomationRead,
+    AutomationUpdate,
+    // Time tracking (ACC-040).
+    TimeCreate,
+    TimeCreateOther,
+    TimeRead,
+    TimeUpdateOwn,
+    TimeUpdateAny,
 }
 
 /// What a permission is about; the role editor groups by it.
@@ -60,6 +69,8 @@ pub enum Entity {
     Comment,
     Attachment,
     Visibility,
+    Automation,
+    Time,
 }
 
 impl Entity {
@@ -72,6 +83,8 @@ impl Entity {
             Entity::Comment => "comment",
             Entity::Attachment => "attachment",
             Entity::Visibility => "visibility",
+            Entity::Automation => "automation",
+            Entity::Time => "time",
         }
     }
 }
@@ -111,7 +124,7 @@ struct Info {
 
 impl Permission {
     /// Every permission, in catalog order.
-    pub const ALL: [Permission; 34] = [
+    pub const ALL: [Permission; 41] = [
         Permission::SystemRead,
         Permission::SystemWrite,
         Permission::UserDirectory,
@@ -146,6 +159,13 @@ impl Permission {
         Permission::AttachmentCreate,
         Permission::AttachmentUpdate,
         Permission::AttachmentDelete,
+        Permission::AutomationRead,
+        Permission::AutomationUpdate,
+        Permission::TimeCreate,
+        Permission::TimeCreateOther,
+        Permission::TimeRead,
+        Permission::TimeUpdateOwn,
+        Permission::TimeUpdateAny,
     ];
 
     fn info(self) -> Info {
@@ -262,6 +282,32 @@ impl Permission {
                 P::AttachmentCreate => ("attachment.create", E::Attachment, O::Create, false, &[]),
                 P::AttachmentUpdate => ("attachment.update", E::Attachment, O::Update, false, &[]),
                 P::AttachmentDelete => ("attachment.delete", E::Attachment, O::Delete, false, &[]),
+                P::AutomationRead => ("automation.read", E::Automation, O::Read, false, &[]),
+                P::AutomationUpdate => (
+                    "automation.update",
+                    E::Automation,
+                    O::Update,
+                    false,
+                    &[P::AutomationRead],
+                ),
+                // Logging one's own time does not let one edit it: that is `time.update.own`.
+                P::TimeCreate => ("time.create", E::Time, O::Create, false, &[]),
+                P::TimeCreateOther => (
+                    "time.create.other",
+                    E::Time,
+                    O::Create,
+                    false,
+                    &[P::TimeCreate],
+                ),
+                P::TimeRead => ("time.read", E::Time, O::Read, false, &[]),
+                P::TimeUpdateOwn => ("time.update.own", E::Time, O::Update, false, &[]),
+                P::TimeUpdateAny => (
+                    "time.update.any",
+                    E::Time,
+                    O::Update,
+                    false,
+                    &[P::TimeRead, P::TimeUpdateOwn],
+                ),
             };
         Info {
             key,
@@ -502,6 +548,16 @@ mod tests {
                 "attachment.delete"
             ]
         );
+        assert_eq!(
+            by(Entity::Time),
+            [
+                "time.create",
+                "time.create.other",
+                "time.read",
+                "time.update.own",
+                "time.update.any"
+            ]
+        );
         // ACC-039: "own" and "any" are separate keys; deleting any comment includes deleting
         // comments for good.
         assert!(
@@ -585,6 +641,53 @@ mod tests {
             ["comment.update.any", "comment.delete.any"]
         );
         assert!(Permission::IssueSilent.dependents().is_empty());
+        // ACC-040: logging one's own time implies nothing, not even reading it there.
+        assert_eq!(
+            Permission::TimeCreate.dependents().keys(),
+            ["time.create.other"]
+        );
+        assert_eq!(
+            Permission::TimeUpdateOwn.dependents().keys(),
+            ["time.update.any"]
+        );
+    }
+
+    #[test]
+    fn acc_040_time_implications_close() {
+        assert_eq!(Permission::TimeCreate.implies().keys(), Vec::<&str>::new());
+        assert_eq!(Permission::TimeRead.implies().keys(), Vec::<&str>::new());
+        assert_eq!(
+            Permission::TimeUpdateOwn.implies().keys(),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            Permission::TimeCreateOther.implies().keys(),
+            ["time.create"]
+        );
+        assert_eq!(
+            Permission::TimeUpdateAny.implies().keys(),
+            ["time.read", "time.update.own"]
+        );
+        assert!(
+            !Permission::TimeUpdateAny
+                .implies()
+                .contains(Permission::TimeCreate)
+        );
+        // None of them is global only: a project may grant each.
+        let five = [
+            Permission::TimeCreate,
+            Permission::TimeCreateOther,
+            Permission::TimeRead,
+            Permission::TimeUpdateOwn,
+            Permission::TimeUpdateAny,
+        ];
+        for permission in five {
+            assert!(!permission.global_only(), "{permission}");
+            assert!(
+                PermissionSet::project_scoped().contains(permission),
+                "{permission}"
+            );
+        }
     }
 
     #[test]

@@ -517,3 +517,65 @@ describe('UI-023: the dialog context', () => {
     });
   });
 });
+
+describe('CMD-022: an action that asks for a value (AUT-009)', () => {
+  const ESCALATE = { kind: 'action', start: 0, end: 8, mode: null, names: ['Escalate'] };
+
+  /** The plan of `escalate`: while the value is missing, the problem names the kind and label. */
+  function asking(request: FakeRequest): { body: unknown } {
+    const given = (request.body as { action_input: unknown }).action_input;
+    return {
+      body: {
+        operations: [ESCALATE],
+        problems:
+          given === null
+            ? [
+                {
+                  code: 'cmd_value_expected',
+                  start: 0,
+                  end: 8,
+                  params: { kind: 'integer', label: 'Days' },
+                  quick_fix: null,
+                },
+              ]
+            : [],
+        suggestions: [],
+      },
+    };
+  }
+
+  it('asks for the value under the line and sends it with the apply', async () => {
+    const { screen, calls } = await show(
+      {
+        'POST /commands/assist': asking,
+        'POST /commands': {
+          body: {
+            operations: [],
+            problems: [],
+            issues: [{ issue: 501, ok: true, problem: null, messages: [] }],
+          },
+        },
+      },
+      { preset: 'escalate' },
+    );
+    const field = screen.getByLabelText('Days');
+    await expect.element(field).toBeVisible();
+    const apply = screen.getByRole('button', { name: 'Apply' });
+    await expect.element(apply).toBeDisabled();
+    // The ask is the field's business, not an error under the line.
+    expect(document.body.textContent.includes('A value is expected here')).toBe(false);
+
+    await userEvent.type(field, '3');
+    await expect.element(apply).toBeEnabled();
+    const sent = (call: FakeRequest): unknown =>
+      (call.body as { action_input: unknown }).action_input;
+    await vi.waitFor(() => {
+      expect(assistCalls(calls).some((call) => sent(call) === 3)).toBe(true);
+    });
+    await userEvent.click(apply);
+    await vi.waitFor(() => {
+      expect(applyCalls(calls).length).toBe(1);
+    });
+    expect(applyCalls(calls)[0]?.body).toMatchObject({ text: 'escalate', action_input: 3 });
+  });
+});

@@ -225,6 +225,31 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         async move { prostor_service::uploads::run_expiry(&pool, job).await }
     });
     let pool = state.db.clone();
+    handlers.add::<prostor_service::time::jobs::Purge, _, _>(move |context, job| {
+        let pool = pool.clone();
+        async move { prostor_service::time::jobs::run(&pool, &context, job).await }
+    });
+    let pool = state.db.clone();
+    handlers.add::<prostor_service::time::jobs::Setup, _, _>(move |context, job| {
+        let pool = pool.clone();
+        async move { prostor_service::time::jobs::run_setup(&pool, &context, job).await }
+    });
+    let pool = state.db.clone();
+    handlers.add::<prostor_service::automation::ScheduleRun, _, _>(move |context, job| {
+        let pool = pool.clone();
+        async move { prostor_service::automation::run_scheduled(&pool, &context, job).await }
+    });
+    let pool = state.db.clone();
+    handlers.add::<prostor_service::automation::TimerFire, _, _>(move |context, job| {
+        let pool = pool.clone();
+        async move { prostor_service::automation::run_timer(&pool, &context, job).await }
+    });
+    let pool = state.db.clone();
+    handlers.add::<prostor_service::automation::WebhookDelivery, _, _>(move |_context, job| {
+        let pool = pool.clone();
+        async move { prostor_service::automation::webhooks::deliver(&pool, job).await }
+    });
+    let pool = state.db.clone();
     handlers.add::<prostor_service::attachments::ImageInspection, _, _>({
         let files = files.clone();
         move |_context, job| {

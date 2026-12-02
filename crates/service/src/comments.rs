@@ -360,9 +360,19 @@ pub async fn create(
         who,
         &planted.records,
         &planted.mentions,
+        &mut ctx.journal,
     )
     .await?;
-    crate::rules::finish(&mut tx, &mut batch, &ctx, &issue, &planted.rule_records).await?;
+    crate::rules::finish(&mut tx, &mut batch, &mut ctx, &issue, &planted.rule_records).await?;
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut ctx.journal,
+        actor,
+        &mut ctx.messages,
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     let done = get(pool, actor, planted.id).await?;
@@ -428,6 +438,7 @@ pub async fn update(
     if comment.is_deleted() {
         return Err(Error::Conflict("the comment is deleted"));
     }
+    let mut journal = crate::automation::Journal::new();
     rules::may_update(actor, &facts(&issue, &comment))?;
     if comment.version != change.version {
         return Err(Error::Conflict("the comment was changed by someone else"));
@@ -479,7 +490,16 @@ pub async fn update(
     if record.is_none()
         && let Some(files_record) = files_record.clone()
     {
-        issues::finish_change(&mut tx, &mut batch, &issue, who, &[files_record], &[]).await?;
+        issues::finish_change(
+            &mut tx,
+            &mut batch,
+            &issue,
+            who,
+            &[files_record],
+            &[],
+            &mut journal,
+        )
+        .await?;
     }
     if let Some(record) = record {
         let rendered = if text_value == comment.text {
@@ -505,8 +525,26 @@ pub async fn update(
         batch.comment(id, Change::Updated);
         let mut records = vec![record];
         records.extend(files_record);
-        issues::finish_change(&mut tx, &mut batch, &issue, who, &records, &[]).await?;
+        issues::finish_change(
+            &mut tx,
+            &mut batch,
+            &issue,
+            who,
+            &records,
+            &[],
+            &mut journal,
+        )
+        .await?;
     }
+    crate::automation::run(
+        pool,
+        &mut tx,
+        &mut batch,
+        &mut journal,
+        actor,
+        &mut Vec::new(),
+    )
+    .await?;
     batch.publish(&mut tx).await?;
     tx.commit().await?;
     get(pool, actor, id).await
@@ -523,6 +561,7 @@ pub async fn delete(pool: &PgPool, actor: &Access, origin: Origin, id: CommentId
         let who = issues::author(actor, origin, false, issue.project_id)?;
         let mut batch = Batch::new();
         batch.comment(id, Change::Updated);
+        let mut journal = crate::automation::Journal::new();
         issues::finish_change(
             &mut tx,
             &mut batch,
@@ -530,6 +569,16 @@ pub async fn delete(pool: &PgPool, actor: &Access, origin: Origin, id: CommentId
             who,
             &[Record::comment(CommentEvent::Deleted, id)],
             &[],
+            &mut journal,
+        )
+        .await?;
+        crate::automation::run(
+            pool,
+            &mut tx,
+            &mut batch,
+            &mut journal,
+            actor,
+            &mut Vec::new(),
         )
         .await?;
         batch.publish(&mut tx).await?;
@@ -548,6 +597,7 @@ pub async fn restore(pool: &PgPool, actor: &Access, origin: Origin, id: CommentI
         let who = issues::author(actor, origin, false, issue.project_id)?;
         let mut batch = Batch::new();
         batch.comment(id, Change::Updated);
+        let mut journal = crate::automation::Journal::new();
         issues::finish_change(
             &mut tx,
             &mut batch,
@@ -555,6 +605,16 @@ pub async fn restore(pool: &PgPool, actor: &Access, origin: Origin, id: CommentI
             who,
             &[Record::comment(CommentEvent::Restored, id)],
             &[],
+            &mut journal,
+        )
+        .await?;
+        crate::automation::run(
+            pool,
+            &mut tx,
+            &mut batch,
+            &mut journal,
+            actor,
+            &mut Vec::new(),
         )
         .await?;
         batch.publish(&mut tx).await?;

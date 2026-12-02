@@ -18,6 +18,9 @@
     UserRef,
   } from '#lib/api/schema.gen.ts';
   import { api } from '#lib/api/client.ts';
+  import { valueOf } from '#lib/features/automation/actions/actions.svelte.ts';
+  import { asksValue, controlOf, namesEntity } from '#lib/features/automation/actions/input.ts';
+  import * as automation from '#lib/features/automation/actions/messages.ts';
   import * as common from '#lib/i18n/messages/common.ts';
   import { can, currentUser, preferences } from '#lib/session/index.ts';
   import { enter, leave } from '#lib/shortcuts/registry.svelte.ts';
@@ -28,6 +31,7 @@
   import Dialog from '#lib/ui/Dialog.svelte';
   import Notice from '#lib/ui/Notice.svelte';
   import TextArea from '#lib/ui/TextArea.svelte';
+  import TextField from '#lib/ui/TextField.svelte';
   import { showError, toasts } from '#lib/ui/toast.svelte.ts';
   import { showRuleMessages } from '#lib/ui/rule-messages.ts';
   import { NARROW } from '#lib/theme/breakpoints.ts';
@@ -65,12 +69,18 @@
   let completion = $state<Completion>({ index: null });
   /** The quick fixes the person accepted: the apply makes them (§5). */
   let createMissing = $state(false);
+  /** What the line's action asks for (AUT-009) — its kind and label — and what was typed. */
+  let asked = $state<{ kind: string; label: string | null } | null>(null);
+  let actionValue = $state('');
   let comment = $state('');
   let visibility = $state<Audience>({ users: [], groups: [] });
   let restricted = $state(false);
   let silent = $state(false);
   let applying = $state(false);
   let step = $state<'form' | 'confirm' | 'progress'>('form');
+
+  /** Where the caret sits in the line, as the assist reads it: the input's own events keep it. */
+  let caret = $state(0);
 
   /** Fresh state every time the dialog opens; the line starts as the last applied one (§6). */
   $effect(() => {
@@ -81,7 +91,11 @@
         text = start;
         completion = { index: null };
       }
+      // The line opens with the caret at its end.
+      caret = start.length;
       createMissing = false;
+      asked = null;
+      actionValue = '';
       applying = false;
       step = 'form';
       job = null;
@@ -99,15 +113,20 @@
   });
 
   // The assist while typing (CMD-028, CMD-029): debounced, only the last call's answer shows —
-  // and only while the dialog is open. The caret is state the input's own events keep — keyup
-  // covers the arrows moving it.
-  let caret = $state(0);
+  // and only while the dialog is open.
   let assistSeq = 0;
+
+  /** Typing, the arrows and a click all move the caret. */
+  function syncCaret(): void {
+    caret = input?.selectionStart ?? text.length;
+  }
   $effect(() => {
     if (!open) return;
     const at = caret;
     const line = text;
     const withComment = comment;
+    const withValue = actionValue;
+    const ask = asked;
     const targets = issues;
     const over = bulk;
     const sequence = ++assistSeq;
@@ -117,6 +136,8 @@
         text: line,
         caret: at,
         comment: withComment.trim() === '' ? null : withComment,
+        // An action word's value, when the line asks for one (AUT-009).
+        action_input: ask === null ? null : valueOf(ask.kind, withValue),
       };
       const body = over
         ? {
@@ -140,6 +161,16 @@
         .then((found: CommandAssist) => {
           if (sequence !== assistSeq) return;
           answer = found;
+          // An action that lacks its value names the kind and the label in the problem: the
+          // field under the line keeps them while the word stays in the text (AUT-009).
+          const expected = found.problems.find(asksValue);
+          if (expected) {
+            const label = expected.params.label;
+            asked = {
+              kind: String(expected.params.kind),
+              label: typeof label === 'string' && label !== '' ? label : null,
+            };
+          }
           // An open popup stays open over the fresh answer, back at its first row.
           completion = {
             index: completion.index !== null && found.suggestions.length > 0 ? 0 : null,
@@ -162,6 +193,8 @@
   /** What blocks the apply: problems no accepted quick fix excuses (§5). */
   const blocking = $derived(problems.filter((problem) => !(createMissing && problem.quick_fix)));
   const operations = $derived(answer?.operations ?? []);
+  /** The problems shown as errors: the ask for an action's value is the field's, not theirs. */
+  const shown = $derived(problems.filter((problem) => !asksValue(problem)));
   const previewRows = $derived(answer ? rows(answer, m.rowTitle, m.moveNote()) : []);
   const previewChanges = $derived(
     previewRows.reduce((sum, row) => sum + Math.max(row.parts.length, 1), 0),
@@ -173,12 +206,18 @@
     return count === null ? m.deleteConfirmTitle() : m.deleteConfirmCountTitle({ count });
   });
   const hasComment = $derived(operations.some((operation) => operation.kind === 'comment'));
+  /** The field under the line: shown while the line has an action whose value is not given. */
+  const askingValue = $derived.by(() => {
+    if (asked === null) return null;
+    return operations.some((operation) => operation.kind === 'action') ? asked : null;
+  });
   const canApply = $derived(
     !applying &&
       !asking &&
       text.trim() !== '' &&
       blocking.length === 0 &&
-      !(hasComment && comment.trim() === ''),
+      !(hasComment && comment.trim() === '') &&
+      !(askingValue !== null && actionValue.trim() === ''),
   );
   /** Silent application needs `issue.silent` in every project the line touches (§4.4). */
   const maySilent = $derived.by(() => {
@@ -192,7 +231,7 @@
   /** The problem ranges of the current text, in the input's UTF-16 units, as wavy underlines. */
   const underlines = $derived.by(() => {
     const marks: ('error' | null)[] = Array.from({ length: text.length }, () => null);
-    for (const problem of problems) {
+    for (const problem of shown) {
       const from = Math.min(utf16At(text, problem.start), Math.max(text.length - 1, 0));
       const to = Math.max(utf16At(text, problem.end), from + 1);
       for (let i = from; i < to && i < text.length; i += 1) marks[i] = 'error';
@@ -221,6 +260,7 @@
     const next = inserted(text, suggestion);
     const field = input;
     text = next.text;
+    caret = next.caret;
     completion = { index: null };
     requestAnimationFrame(() => {
       field.focus();
@@ -284,6 +324,7 @@
             silent: withoutNotifications,
             create_missing: createMissing,
             run_as: null,
+            action_input: askingValue === null ? null : valueOf(askingValue.kind, actionValue),
           },
         });
         jobId = queued.job;
@@ -302,6 +343,7 @@
           create_missing: createMissing,
           time_zone: null,
           run_as: null,
+          action_input: askingValue === null ? null : valueOf(askingValue.kind, actionValue),
         },
       });
       appliedToast(applied);
@@ -422,8 +464,8 @@
             autocomplete="off"
             autocapitalize="none"
             spellcheck="false"
-            aria-invalid={problems.length > 0 ? 'true' : undefined}
-            aria-describedby={problems.length > 0 ? `${id}-problems` : undefined}
+            aria-invalid={shown.length > 0 ? 'true' : undefined}
+            aria-describedby={shown.length > 0 ? `${id}-problems` : undefined}
             aria-autocomplete="list"
             aria-expanded={completion.index !== null}
             aria-controls={`${id}-list`}
@@ -432,11 +474,10 @@
               : undefined}
             oninput={() => {
               completion = { index: null };
-              caret = input?.selectionStart ?? text.length;
+              syncCaret();
             }}
-            onkeyup={() => {
-              caret = input?.selectionStart ?? text.length;
-            }}
+            onkeyup={syncCaret}
+            onclick={syncCaret}
             onkeydown={onKeydown}
           />
         </div>
@@ -470,9 +511,9 @@
         {/if}
       </div>
 
-      {#if problems.length > 0}
+      {#if shown.length > 0}
         <div id="{id}-problems" class="problems">
-          {#each problems as problem, i (i)}
+          {#each shown as problem, i (i)}
             <p class="problem">
               {m.problemText(problem)}
               {#if problem.quick_fix}
@@ -534,6 +575,20 @@
         {/if}
       </section>
 
+      {#if askingValue !== null}
+        <div class="action">
+          <TextField
+            label={askingValue.label ?? automation.value()}
+            hint={namesEntity(askingValue.kind) ? automation.nameOrId() : undefined}
+            type={controlOf(askingValue.kind).type}
+            inputmode={controlOf(askingValue.kind).inputmode}
+            bind:value={actionValue}
+          />
+          {#if actionValue.trim() === ''}
+            <p class="problem">{automation.needed()}</p>
+          {/if}
+        </div>
+      {/if}
       <div class="comment">
         <TextArea
           label={m.commentTitle()}
@@ -861,6 +916,12 @@
     margin: 0;
     color: var(--color-text-faint);
     font-size: var(--text-sm);
+  }
+
+  .action {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
 
   .comment {

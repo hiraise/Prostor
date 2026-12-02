@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with listed as (\n             select g.id from value_set_groups v join groups g on g.id = v.group_id\n             where v.set_id = $1\n             union\n             select t.group_id from value_set_groups v join team_groups t on t.team_id = v.group_id\n             where v.set_id = $1\n           ),\n           person as (\n             select user_id from value_set_users where set_id = $1\n             union\n             select m.user_id from listed l join group_members m on m.group_id = l.id\n           )\n           select distinct u.username from person p join users u on u.id = p.user_id\n           where u.disabled_at is null and u.deleted_at is null\n             and u.builtin is distinct from 'guest'\n             and u.builtin is distinct from 'automation'\n           order by u.username",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0f608113054b3937c95c8db0b2d3f43ce613fefa693a07f1dcfda5e04b414ee6"
+}

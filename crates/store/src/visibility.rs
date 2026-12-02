@@ -23,6 +23,10 @@ pub struct Visibility {
     pub bypass: Projects,
     /// `comment.read`.
     pub comment_read: Projects,
+    /// `time.read`: the descriptions of every entry of the project.
+    pub time_read: Projects,
+    /// `time.create`: one's own entries where one has no `time.read`.
+    pub time_create: Projects,
     /// The viewer's groups, teams included.
     pub groups: Vec<GroupId>,
     /// The one project the list is limited to, if any.
@@ -126,6 +130,8 @@ mod tests {
             create_only: vec![3],
             bypass: Projects::Only(vec![2]),
             comment_read: Projects::Only(vec![1, 2]),
+            time_read: Projects::Only(vec![1, 2]),
+            time_create: Projects::Only(vec![2]),
             groups: vec![7],
             within,
         }

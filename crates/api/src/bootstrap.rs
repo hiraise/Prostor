@@ -43,13 +43,18 @@ pub enum DateFormat {
     Iso,
 }
 
-/// The work day and week durations are counted in: `1d` is a work day, `1w` a work week.
+/// The work schedule durations are read and shown in (TIME-001…TIME-003): `1d` is a work day,
+/// `1w` a work week.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct WorkSchedule {
-    /// Minutes in a work day.
+    /// Minutes in a work day, 30–1440.
     pub day_minutes: i64,
     /// Work days in a week.
     pub week_days: i64,
+    /// The working days of the week, ascending: 1 is Monday, 7 is Sunday.
+    pub days: Vec<u8>,
+    /// The day a week starts on: 1 is Monday, 7 is Sunday.
+    pub week_start: u8,
 }
 
 /// Limits the browser checks before sending a request.

@@ -10,6 +10,7 @@ import { store } from '#lib/store/index.ts';
 import { toasts } from '#lib/ui/toast.svelte.ts';
 
 import { expectAccessible, isPhone } from '../../../../test/a11y.ts';
+import { need } from '../../../../test/dom.ts';
 import { fakeApi, type FakeRequest, type FakeRoute } from '../../../../test/fake-api.ts';
 import BoardPage from '../board/BoardPage.svelte';
 import SettingsPanel from '../settings/SettingsPanel.svelte';
@@ -131,6 +132,59 @@ describe('BRD-049, BRD-050, BRD-052: value lanes', () => {
     }
     await expectAccessible(screen.container);
   });
+});
+
+// The board of a wide screen fills the window and its width (owner, 2026-12-01).
+describe('BRD-068: a wide screen with lanes', () => {
+  it.skipIf(isPhone())(
+    'keeps the column headers at the top of the grid while the lanes scroll, and spreads every row over the width',
+    async () => {
+      const plain = laned();
+      const many = Array.from({ length: 40 }, (_, i) => issue(300 + i, `Card ${String(i)}`));
+      server(
+        {},
+        laned({
+          issues: [...plain.issues, ...many],
+          cards: [
+            ...plain.cards,
+            ...many.map((one, i) => ({
+              issue: one.id,
+              column: 1,
+              lane: 'v:71',
+              rank: `t${String(i)}`,
+            })),
+          ],
+          lanes: [lane('v:71', 42), lane('v:72', 0), lane('other', 2)],
+        }),
+      );
+      const screen = await page();
+      const grid = need(screen.container.querySelector<HTMLElement>('.grid'), 'the grid');
+      const heads = need(
+        screen.container.querySelector<HTMLElement>('.heads'),
+        'the column headers',
+      );
+      expect(grid.scrollHeight).toBeGreaterThan(grid.clientHeight);
+
+      grid.scrollTop = 500;
+      await expect.poll(() => grid.scrollTop).toBe(500);
+      const gridTop = grid.getBoundingClientRect().top;
+      const pad = Number.parseFloat(getComputedStyle(grid).paddingTop);
+      const headsTop = heads.getBoundingClientRect().top;
+      expect(headsTop).toBeGreaterThanOrEqual(gridTop - 0.5);
+      expect(headsTop).toBeLessThanOrEqual(gridTop + pad + 0.5);
+      expect(summaries('Open', 'Major').length).toBe(41);
+
+      // The headers and every lane's row end at the grid's padding, nothing to scroll sideways.
+      const edge =
+        grid.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(grid).paddingRight);
+      const rows = grid.querySelectorAll<HTMLElement>('.heads, .row');
+      expect(rows.length).toBe(4);
+      for (const row of rows) {
+        expect(row.lastElementChild?.getBoundingClientRect().right).toBeCloseTo(edge, 0);
+      }
+      expect(grid.scrollWidth).toBe(grid.clientWidth);
+    },
+  );
 });
 
 describe('BRD-053: lane headers', () => {

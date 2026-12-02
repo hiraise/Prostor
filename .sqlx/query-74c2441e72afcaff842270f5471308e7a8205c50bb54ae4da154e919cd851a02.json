@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select s.id, s.machine_name, s.title, s.built_in, s.auto_attach, s.settings_decl, s.messages,\n                  s.created_by, s.created_at, s.updated_by, s.updated_at, s.shipped_digest\n           from rule_sets s\n           join rule_set_projects p on p.rule_set_id = s.id\n           where p.project_id = $1 order by s.title, s.machine_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "machine_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "machine_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "built_in",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "built_in"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "auto_attach",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "auto_attach"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "settings_decl",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "settings_decl"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "messages",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "messages"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "updated_by"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "shipped_digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rule_sets",
+            "name": "shipped_digest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "74c2441e72afcaff842270f5471308e7a8205c50bb54ae4da154e919cd851a02"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select project_id from project_time_tracking\n         where project_id = any($1) and enabled\n         order by project_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "project_time_tracking",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9b5f264c967f21ffb736f93e66e2cdd6c16c3e430f463014badf0def36a0b2af"
+}

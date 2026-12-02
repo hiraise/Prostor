@@ -32,7 +32,9 @@ pub async fn open(catalog: &Catalog, node: &Node, rng: &mut Rng) -> anyhow::Resu
 }
 
 pub async fn change(catalog: &Catalog, node: &Node, rng: &mut Rng) -> anyhow::Result<usize> {
-    let (id, project, author) = catalog.issue_and_member(rng);
+    // The plain line keeps out of the script-rule projects, so it measures the change with sets
+    // attached but no rules enabled (§9).
+    let (id, project, author) = catalog.plain_issue_and_member(rng);
     let values = catalog
         .project_priorities
         .get(&project)
@@ -104,6 +106,43 @@ pub async fn assignee_warning(
         &format!("/issues/{id}/fields/{}", catalog.assignee),
         &catalog.token(actor),
         Some(&json!({ "value": Catalog::pick(&others, rng), "silent": false })),
+    )
+    .await?;
+    Ok(1)
+}
+
+/// The `rule machine` variant (step 2.3 §9): a governed field change — the state write of an
+/// issue whose project's attached machine checks the transition and runs its hooks, warm. The
+/// machine declares every transition, so the write lands whatever the issue holds.
+pub async fn rule_machine(catalog: &Catalog, node: &Node, rng: &mut Rng) -> anyhow::Result<usize> {
+    let (id, project, author) = catalog.machine_issue_and_member(rng);
+    let to = *catalog.machine_target.get(&project).ok_or_else(|| {
+        anyhow::anyhow!("project {project} holds the bench machine but no destination value")
+    })?;
+    node.send(
+        Method::PUT,
+        &format!("/issues/{id}/fields/{}", catalog.state),
+        &catalog.token(author),
+        Some(&json!({ "value": to, "silent": false })),
+    )
+    .await?;
+    Ok(1)
+}
+
+/// The `rule script` variant (step 2.3 §9): the same priority change, in a project whose
+/// attached on-change script rule runs — the engine's load, snapshot and sandbox, warm.
+pub async fn rule_script(catalog: &Catalog, node: &Node, rng: &mut Rng) -> anyhow::Result<usize> {
+    let (id, project, author) = catalog.script_issue_and_member(rng);
+    let values = catalog
+        .project_priorities
+        .get(&project)
+        .map_or(&[][..], Vec::as_slice);
+    let to = Catalog::pick(values, rng);
+    node.send(
+        Method::PUT,
+        &format!("/issues/{id}/fields/{}", catalog.priority),
+        &catalog.token(author),
+        Some(&json!({ "value": to, "silent": false })),
     )
     .await?;
     Ok(1)

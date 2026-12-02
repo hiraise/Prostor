@@ -6,6 +6,10 @@
       line of a test runner. The full output goes to target/logs/<name>.log. The first
       failing stage stops the run and prints only its errors (with the log line to read
       on from). Warnings of a passing stage are printed too.
+      A label prefixed with & runs in a parallel lane: the walk starts it as soon as it
+      reaches it and goes on, so & stages overlap the ones after them. A label prefixed
+      with ! is a barrier: every & stage must pass before it runs. Without markers the
+      stages run one by one, as before.
   ... | tools/quiet.py --filter
       Copies the input without build progress lines (cargo, docker compose).
 
@@ -17,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -102,48 +107,78 @@ def run_stages(name, stages):
     log_path.parent.mkdir(parents=True, exist_ok=True)
     verbose = os.environ.get("V") == "1"
     started = time.monotonic()
+    lock = threading.Lock()
+    state = {"log_line": 1, "failed": None}
+
+    def run_one(label, command):
+        with lock:
+            log.write(f"### {label}: {command}\n")
+            log.flush()
+            stage_start_line = state["log_line"] + 1
+            state["log_line"] += 1
+        t0 = time.monotonic()
+        lines = []
+        proc = subprocess.Popen(
+            command, shell=True, cwd=ROOT, executable="/bin/bash",
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+        )
+        for line in proc.stdout:
+            line = ANSI.sub("", line)
+            lines.append(line)
+            with lock:
+                log.write(line)
+                log.flush()
+                state["log_line"] += 1
+            if verbose:
+                sys.stdout.write(line)
+                sys.stdout.flush()
+        code = proc.wait()
+        seconds = time.monotonic() - t0
+        result = summary(lines)
+        status = "ok  " if code == 0 else "FAIL"
+        print(f"{status} {label:<14} {seconds:5.0f}s" + (f"  {result}" if result else ""), flush=True)
+        if code != 0:
+            if state["failed"] is None:
+                state["failed"] = (label, code, lines, stage_start_line)
+            return code
+        warnings = [short(l) for l in lines if WARNING.search(l)]
+        if warnings and not verbose:
+            print(f"  {len(warnings)} warning(s), first ones:")
+            for line in warnings[:10]:
+                print("  " + line)
+        return 0
+
     with open(log_path, "w", encoding="utf-8") as log:
-        log_line = 1
+        threads = []
         for stage in stages:
             label, _, command = stage.partition(":")
             label, command = label.strip(), command.strip()
-            header = f"### {label}: {command}\n"
-            log.write(header)
-            log.flush()
-            stage_start_line = log_line + 1
-            log_line += 1
-            t0 = time.monotonic()
-            proc = subprocess.Popen(
-                command, shell=True, cwd=ROOT, executable="/bin/bash",
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-            )
-            lines = []
-            for line in proc.stdout:
-                line = ANSI.sub("", line)
-                lines.append(line)
-                log.write(line)
-                if verbose:
-                    sys.stdout.write(line)
-                    sys.stdout.flush()
-            code = proc.wait()
-            log.flush()
-            log_line += len(lines)
-            seconds = time.monotonic() - t0
-            result = summary(lines)
-            status = "ok  " if code == 0 else "FAIL"
-            print(f"{status} {label:<14} {seconds:5.0f}s" + (f"  {result}" if result else ""), flush=True)
-            if code != 0:
-                if not verbose:
-                    for line in excerpt(lines):
-                        print("  " + line)
-                print(f"Stopped at '{label}' (exit {code}). Full log: {log_path.relative_to(ROOT)} "
-                      f"from line {stage_start_line}.", flush=True)
-                return code
-            warnings = [short(l) for l in lines if WARNING.search(l)]
-            if warnings and not verbose:
-                print(f"  {len(warnings)} warning(s), first ones:")
-                for line in warnings[:10]:
-                    print("  " + line)
+            marker = label[:1] if label[:1] in "&!" else ""
+            label = label.lstrip("&!").strip()
+            if marker == "&":
+                if state["failed"] is None:
+                    thread = threading.Thread(target=run_one, args=(label, command))
+                    threads.append(thread)
+                    thread.start()
+            elif marker == "!":
+                for thread in threads:
+                    thread.join()
+                threads = []
+                if state["failed"] is None and run_one(label, command) != 0:
+                    break
+            else:
+                if state["failed"] is None and run_one(label, command) != 0:
+                    break
+        for thread in threads:
+            thread.join()
+    if state["failed"] is not None:
+        label, code, lines, stage_start_line = state["failed"]
+        if not verbose:
+            for line in excerpt(lines):
+                print("  " + line)
+        print(f"Stopped at '{label}' (exit {code}). Full log: {log_path.relative_to(ROOT)} "
+              f"from line {stage_start_line}.", flush=True)
+        return code
     total = time.monotonic() - started
     print(f"All {len(stages)} stage(s) passed in {total / 60:.1f} min. Log: {log_path.relative_to(ROOT)}")
     return 0

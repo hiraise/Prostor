@@ -309,6 +309,12 @@ export const draftNotSaved = msg({
   en: 'The draft is not saved yet',
   ru: 'Черновик пока не сохранён',
 });
+/** The same beside «Черновик» in the new-issue dialog's line, where the word already stands
+ *  (owner, 2026-12-02). */
+export const draftSavingShort = msg({ en: 'saving…', ru: 'сохраняется…' });
+export const draftSavedShort = msg({ en: 'saved', ru: 'сохранён' });
+export const draftNotSavedShort = msg({ en: 'not saved yet', ru: 'пока не сохранён' });
+
 export const open = msg({ en: 'Open', ru: 'Открыть' });
 export const createIssue = msg({ en: 'Create', ru: 'Создать' });
 export const createVariants = msg({ en: 'Other ways to create', ru: 'Другие варианты создания' });
@@ -316,15 +322,12 @@ export const createAndNew = msg({
   en: 'Create and start another',
   ru: 'Создать и открыть новую',
 });
-export const createAndNewSameText = msg({
-  en: 'Create and start another with the same text',
-  ru: 'Создать и открыть новую с тем же текстом',
-});
+export const createAndOpen = msg({ en: 'Create and open', ru: 'Создать и открыть' });
 export const createHint = msg({
   en: 'Ctrl+Enter or ⌘+Enter creates the issue.',
   ru: 'Ctrl+Enter или ⌘+Enter создаёт задачу.',
 });
-export const discardDraft = msg({ en: 'Cancel and delete', ru: 'Отменить и удалить' });
+export const discardDraft = msg({ en: 'Cancel', ru: 'Отменить' });
 export const issueCreated = msg<{ id: string }>({
   en: ({ id }) => `Issue ${id} created`,
   ru: ({ id }) => `Задача ${id} создана`,

@@ -138,8 +138,9 @@ pub fn status(code: ErrorCode) -> StatusCode {
         | ErrorCode::LinkTypeLocked
         | ErrorCode::ParentTaken
         | ErrorCode::LinkCycle
-        | ErrorCode::HierarchyConflict => StatusCode::CONFLICT,
-        ErrorCode::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        | ErrorCode::HierarchyConflict
+        | ErrorCode::TimeTrackingOff => StatusCode::CONFLICT,
+        ErrorCode::PayloadTooLarge | ErrorCode::AutPackageTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         ErrorCode::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
         ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
         ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -201,6 +202,11 @@ impl From<prostor_service::Error> for ApiError {
             }
             Error::Refused(message) => Self::new(ErrorCode::Forbidden, message),
             Error::Conflict(message) => Self::new(ErrorCode::Conflict, message),
+            Error::Time(refusal) => match refusal {
+                prostor_domain::time::TimeRefusal::TrackingOff => {
+                    Self::new(ErrorCode::TimeTrackingOff, refusal.message())
+                }
+            },
             Error::LastAdministrator => Self::new(
                 ErrorCode::LastAdministrator,
                 "This would leave no enabled system administrator",

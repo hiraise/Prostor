@@ -28,7 +28,7 @@ use crate::{
 
 pub use catalog::Catalog;
 pub use dates::Clock;
-pub use filter::{Bound, FieldRef, Filter, Range, Target, TextScope, TextTerm};
+pub use filter::{Bound, EntryCond, EntryOf, FieldRef, Filter, Range, Target, TextScope, TextTerm};
 pub use names::{Needs, needs};
 pub use resolve::{Scope, resolve, scope};
 pub use sort::{SortBy, SortSpec};
@@ -41,6 +41,8 @@ pub struct Ctx {
     pub me: UserId,
     /// The request's time zone, else the instance's `default_time_zone`.
     pub clock: Clock,
+    /// The work schedule durations of the query are read with: the instance's `work_schedule`.
+    pub schedule: crate::duration::Schedule,
     /// Projects where the viewer reads private fields (`issue.private.read` or
     /// `visibility.bypass`).
     pub private_readable: Projects,
@@ -84,6 +86,9 @@ pub enum Binding {
     /// `board: X`; with a [`Binding::Sprint`] on the same span, the board of `sprint: "X/S"`.
     Board(BoardId),
     Sprint(SprintId),
+    /// An attribute of time entries, and a value of one (step 2.4 plan §10).
+    TimeAttribute(i64),
+    TimeValue(i64),
     /// `sprint: current` (`None`) or `sprint: "X/current"`: resolved to IDs on each run.
     CurrentSprint(Option<BoardId>),
     /// Numbers, dates, strings, empty labels: kept as written.

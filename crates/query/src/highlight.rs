@@ -119,6 +119,7 @@ fn walk(expr: &Expr, claims: &mut BTreeMap<usize, Class>, errors: &mut Vec<Span>
                             value(atom, claims);
                         }
                     }
+                    ItemKind::Group(inner) => walk(inner, claims, errors),
                 }
             }
         }

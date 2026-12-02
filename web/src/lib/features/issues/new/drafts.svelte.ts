@@ -25,8 +25,6 @@ export type CloseResult = 'deleted' | 'kept' | 'none';
 
 export interface Seed {
   project: number;
-  summary?: string;
-  description?: string;
   /** Links the draft starts with: a parent, or the issue it was started from (ISS-009). */
   links?: NewIssueLink[];
 }
@@ -69,8 +67,8 @@ export class DraftSession {
       body: {
         project: seed.project,
         draft: true,
-        summary: seed.summary ?? '',
-        description: seed.description ?? '',
+        summary: '',
+        description: '',
         ...(seed.links?.length ? { links: seed.links } : {}),
       },
     });
@@ -244,7 +242,7 @@ export class DraftSession {
     return 'kept';
   }
 
-  /** «Отменить и удалить». */
+  /** «Отменить»: the draft is deleted with its files. */
   async discard(): Promise<void> {
     const id = this.id;
     if (id === null) return;

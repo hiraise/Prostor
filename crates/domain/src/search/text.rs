@@ -54,7 +54,7 @@ impl R<'_> {
         let words = || {
             c.items.iter().any(|item| match &item.kind {
                 ItemKind::Value(atom) => strong_keyword(atom).is_none(),
-                ItemKind::Range(..) => false,
+                ItemKind::Range(..) | ItemKind::Group(_) => false,
             })
         };
         match key {
@@ -77,7 +77,7 @@ impl R<'_> {
         let mut negative = Vec::new();
         for item in &c.items {
             let filter = match &item.kind {
-                ItemKind::Range(..) => {
+                ItemKind::Range(..) | ItemKind::Group(_) => {
                     self.problem(ProblemCode::WrongOperator, item.span);
                     Some(Filter::True)
                 }
@@ -130,6 +130,19 @@ impl R<'_> {
 
     /// One term; `None` with the note `ignored_common_word` when its text query is empty.
     fn term(&mut self, scope: TextScope, atom: &Atom, excluded: bool) -> Option<Filter> {
+        let Some(term) = self.term_kind(atom) else {
+            return self.over_limit.then_some(Filter::True);
+        };
+        if !(self.negated ^ excluded) {
+            self.ranked.push((scope.clone(), term.clone()));
+        }
+        Some(Filter::Text { scope, term })
+    }
+    /// The term an atom makes: `None` with the note `ignored_common_word` when its text query
+    /// is empty, and with the note `too_many_terms` past [`TEXT_TERMS_MAX`] (then
+    /// [`Self::over_limit`] is set).
+    pub(super) fn term_kind(&mut self, atom: &Atom) -> Option<TextTerm> {
+        self.over_limit = false;
         let text = atom.text.trim();
         if text.is_empty() || self.cat.common_words.contains(text) {
             self.problem(ProblemCode::IgnoredCommonWord, atom.span);
@@ -137,22 +150,19 @@ impl R<'_> {
         }
         self.text_terms += 1;
         if self.text_terms > TEXT_TERMS_MAX {
+            self.over_limit = true;
             if self.text_terms == TEXT_TERMS_MAX + 1 {
                 self.problem(ProblemCode::TooManyTerms, atom.span);
             }
-            return Some(Filter::True);
+            return None;
         }
-        let term = if !atom.quoted {
+        Some(if !atom.quoted {
             TextTerm::Word(text.to_owned())
         } else if text.split_whitespace().count() == 1 {
             TextTerm::Exact(text.to_owned())
         } else {
             TextTerm::Phrase(text.split_whitespace().collect::<Vec<_>>().join(" "))
-        };
-        if !(self.negated ^ excluded) {
-            self.ranked.push((scope.clone(), term.clone()));
-        }
-        Some(Filter::Text { scope, term })
+        })
     }
 
     /// `mentions:` a person (or a group's members, or `me`) or an issue (CNT-058).

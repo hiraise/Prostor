@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from time_attribute_values where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "052f90a2ddbf729f6b09b2592d683129fca3b4bd9f82e24346b9d2ca9d6ad212"
+}

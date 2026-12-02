@@ -558,12 +558,13 @@ export class BoardState {
    * (a publish sends no board event, so the new card would not appear otherwise). */
   awaitedDialog = false;
 
-  /** Opens the new-issue dialog on a draft of the cell (BRD-077): the card lands in it. */
+  /** Opens the new-issue dialog on a draft of the cell (BRD-077): the card lands in it, and
+   * «Создать» keeps the person on the board (`stay`). */
   async createInCell(column: number, lane: string | null): Promise<void> {
     const draft = await this.cellDraft(column, lane);
     if (draft === null) return;
     this.awaitedDialog = true;
-    openNewIssue({ draft });
+    openNewIssue({ draft, stay: true });
   }
 
   /** The person may create issues on the shown sprint: in some board project, not archived. */
@@ -804,6 +805,13 @@ export class BoardState {
     cell.ids.splice(place.index, 1);
     this.#count(place.column, place.lane, -1);
     this.#sum(place.column, place.lane, -this.estimateOf(this.issues.get(issue)));
+  }
+
+  /** The issue is deleted: its card leaves and the popup showing it closes — the person stays on
+   * the board (ISS-028, owner, 2026-12-02). */
+  deleted(issue: number): void {
+    this.forget(issue);
+    if (this.popup?.issue === issue) this.popup = null;
   }
 
   /** Moves a shown card right after another shown one (a live reorder); false when it cannot. */

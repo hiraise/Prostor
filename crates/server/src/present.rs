@@ -16,6 +16,7 @@ use prostor_domain::access::permission::{Entity, Operation, Permission, Permissi
 use prostor_domain::access::role::PredefinedRole;
 use prostor_domain::accounts;
 use prostor_domain::files::{Kind, ui_link_expiry};
+use prostor_domain::time::WorkSchedule;
 use prostor_service::attachments::AttachmentView;
 use prostor_service::files::Signer;
 use prostor_service::people::{Names, Shown};
@@ -33,8 +34,8 @@ pub fn rule_messages(messages: &[prostor_service::rules::Message]) -> Vec<rules:
     messages
         .iter()
         .map(|message| rules::Message {
-            rule: message.rule.key().to_owned(),
-            code: message.code.to_owned(),
+            rule: message.by.key(),
+            code: message.code.clone(),
             params: message.params.clone().into_iter().collect(),
         })
         .collect()
@@ -196,6 +197,16 @@ pub fn role_ref(role: &Role) -> api::RoleRef {
     }
 }
 
+/// The work schedule of the bootstrap: the stored setting, `week_days` its working days.
+pub fn work_schedule(schedule: WorkSchedule) -> prostor_api::bootstrap::WorkSchedule {
+    prostor_api::bootstrap::WorkSchedule {
+        day_minutes: schedule.day_minutes,
+        week_days: schedule.days.len() as i64,
+        days: schedule.days.clone(),
+        week_start: schedule.week_start,
+    }
+}
+
 /// The API key of a permission. The two enums list the same keys (checked by a test).
 pub fn permission_key(permission: Permission) -> Option<api::PermissionKey> {
     api::PermissionKey::parse(permission.key())
@@ -220,6 +231,8 @@ pub fn permission_info(permission: Permission) -> Option<api::PermissionInfo> {
             Entity::Comment => api::PermissionEntity::Comment,
             Entity::Attachment => api::PermissionEntity::Attachment,
             Entity::Visibility => api::PermissionEntity::Visibility,
+            Entity::Automation => api::PermissionEntity::Automation,
+            Entity::Time => api::PermissionEntity::Time,
         },
         operation: match permission.operation() {
             Operation::Read => api::PermissionOperation::Read,

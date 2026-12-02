@@ -14,6 +14,7 @@ use thiserror::Error;
 use time::Duration;
 
 use crate::auth::SessionPolicy;
+use crate::time::WorkSchedule;
 
 /// Declaration of one setting with value type `T`.
 pub struct Setting<T> {
@@ -219,6 +220,16 @@ pub static DEFAULT_DATE_FORMAT: Setting<DateFormat> = Setting {
     secret: false,
 };
 
+/// The work schedule durations are read and shown with (TIME-001…TIME-003): the minutes of a
+/// work day, the working days of the week and the day a week starts on. For input and display
+/// only: saving it rewrites no stored duration (TIME-004, architecture.md §9.12).
+pub static WORK_SCHEDULE: Setting<WorkSchedule> = Setting {
+    key: "work_schedule",
+    default: || WorkSchedule::default(),
+    validate: |schedule| schedule.normalized(),
+    secret: false,
+};
+
 /// Every setting, in the order the admin UI lists them.
 pub static ALL: &[&dyn Definition] = &[
     &BASE_URL,
@@ -226,6 +237,7 @@ pub static ALL: &[&dyn Definition] = &[
     &DEFAULT_TIME_ZONE,
     &DEFAULT_HOME,
     &DEFAULT_DATE_FORMAT,
+    &WORK_SCHEDULE,
     &API_ALLOWED_ORIGINS,
     &UPLOAD_MAX_BYTES,
     &SESSION_IDLE_MINUTES,

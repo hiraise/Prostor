@@ -92,7 +92,12 @@ const BOOTSTRAP: Bootstrap = {
   limits: { upload_max_bytes: 10 * MIB },
   setup_required: false,
   version: '1.11.0',
-  work_schedule: { day_minutes: 480, week_days: 5 },
+  work_schedule: {
+    day_minutes: 480,
+    week_days: 5,
+    days: [1, 2, 3, 4, 5],
+    week_start: 1,
+  },
 };
 
 /** The fake server with the settings routes; `stored` answers both reads and writes. */

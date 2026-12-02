@@ -25,6 +25,8 @@ const RUN: usize = 8;
 pub enum Group {
     /// A command word: `tag`, `move to`…
     Command,
+    /// An action rule's command word (CMD-022); `description` names the rule's title.
+    Action,
     /// A field name.
     Attribute,
     /// A value of a set field; `description` names the field.
@@ -135,6 +137,9 @@ pub struct Place {
     /// The range the insert replaces: the whole run being typed (so a multi-word insert can
     /// take a partial multi-word run with it), or an empty range at the caret.
     pub replace: Span,
+    /// The empty range touches the word before it (`state`, `action`: complete, no space
+    /// after it yet) — an insert opens with a space, or the two would read as one word.
+    pub glued: bool,
 }
 
 /// Where the caret sits in the command grammar, from the words before it. The service turns
@@ -154,6 +159,19 @@ pub enum CommandContext {
     BoardSprints { board: String },
     /// After a link name: issues.
     LinkTarget,
+    /// Inside a `log` command (step 2.4 plan §11).
+    Log { part: LogPart },
+}
+
+/// Where the caret sits in a `log` command: after the verb, a duration; after it the two named
+/// parts; after each part's colon its values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogPart {
+    Duration,
+    /// After the duration: `type:` and `date:`, then the description.
+    Parts,
+    Type,
+    Date,
 }
 
 /// Where the caret sits in the query grammar (QRY-056).
@@ -171,6 +189,15 @@ pub enum QueryContext {
     SortKeys,
     /// Inside the sort spec, after a key: `asc`/`desc`.
     SortDirections,
+    /// Inside `запись (…`, a name position: the four names of an entry and the attributes of
+    /// the projects (step 2.4 plan §10).
+    EntryNames,
+    /// Inside `запись (…`, a value position after one of its names: a built-in (`builtin`
+    /// carries its key) or an attribute of the projects by its folded name.
+    EntryValues {
+        folded: String,
+        builtin: Option<&'static str>,
+    },
 }
 
 /// The caret's place in a command line, with what the words before it make (plan §5). The
@@ -184,17 +211,22 @@ pub fn command_site(
 ) -> (CommandContext, Place) {
     let caret = caret.min(text.len());
     let tokens = lex(text);
+    let logged = log_context(text, &tokens, caret, dict);
     let Some((run, current)) = run_at(&tokens, caret) else {
+        let mut place = empty(caret);
+        place.glued = abutting(text, place.replace);
         return (
-            context_of(&words_before(text, Span::new(caret, caret), &tokens), dict),
-            empty(caret),
+            logged.unwrap_or_else(|| {
+                context_of(&words_before(text, Span::new(caret, caret), &tokens), dict)
+            }),
+            place,
         );
     };
     let mut consumed = words_before(text, run.span, &tokens);
     if let Some(token) = current.filter(|t| matches!(t.kind, TokenKind::Quoted { .. })) {
         // A quoted atom replaces whole; its typed inner text is the prefix.
         return (
-            context_of(&consumed, dict),
+            logged.unwrap_or_else(|| context_of(&consumed, dict)),
             quoted_place(text, token, caret),
         );
     }
@@ -236,11 +268,12 @@ pub fn command_site(
     };
     let typed = text.get(replace.start..caret).unwrap_or("");
     (
-        context_of(&consumed, dict),
+        logged.unwrap_or_else(|| context_of(&consumed, dict)),
         Place {
             prefix: fold(typed),
             raw: typed.to_owned(),
             replace,
+            glued: abutting(text, replace),
         },
     )
 }
@@ -273,6 +306,7 @@ pub fn query_site(
                 prefix: fold(typed),
                 raw: typed.to_owned(),
                 replace: run.span,
+                glued: false,
             }
         }
         None => empty(caret),
@@ -281,6 +315,27 @@ pub fn query_site(
         .iter()
         .filter(|t| t.span.end <= place.replace.start)
         .collect();
+
+    // Inside `запись (…`: the innermost group open at the caret is the one the unquoted word
+    // `entry` opened.
+    let mut open: Vec<bool> = Vec::new();
+    for (i, t) in before.iter().enumerate() {
+        match t.kind {
+            TokenKind::LParen => {
+                let entry = before
+                    .get(i.wrapping_sub(1))
+                    .is_some_and(|w| w.kind == TokenKind::Word)
+                    && words::keyword(&fold(slice(text, before[i - 1].span)), words::NAME)
+                        .is_some_and(|w| w.key == "entry");
+                open.push(entry);
+            }
+            TokenKind::RParen => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    let in_entry = open.last() == Some(&true);
 
     // The sort spec: `sort:` then only keys, directions and commas up to the caret.
     if let Some(i) = before
@@ -322,6 +377,10 @@ pub fn query_site(
         });
         if let (true, Some(name)) = (values_between, name) {
             let folded = fold(slice(text, name.span));
+            if in_entry {
+                let builtin = words::entry_name(&folded).map(|word| word.key);
+                return (QueryContext::EntryValues { folded, builtin }, place);
+            }
             if dict.attributes.contains(&folded) {
                 return (
                     QueryContext::Values {
@@ -341,6 +400,9 @@ pub fn query_site(
                 );
             }
         }
+    }
+    if in_entry {
+        return (QueryContext::EntryNames, place);
     }
     (QueryContext::Names, place)
 }
@@ -426,8 +488,12 @@ pub fn shape(place: &Place, candidates: &[Candidate]) -> Vec<Suggestion> {
         } else {
             candidate.insert.clone()
         };
+        // An insert touching the word before it opens with a space, or the two would read as
+        // one word (`state` + a value, `action` + its word).
+        let lead = if place.glued { " " } else { "" };
+        let text = format!("{lead}{text}");
         let suffix = " ".to_owned();
-        let inside = if quoted { 1 } else { 0 };
+        let inside = lead.len() + usize::from(quoted);
         let matched_span = match_span(&candidate.insert, &place.raw)
             .map(|(start, end)| Span::new(start + inside, end + inside))
             .unwrap_or(Span::new(inside, inside));
@@ -514,6 +580,7 @@ fn quoted_place(text: &str, token: &Token, caret: usize) -> Place {
         prefix: fold(partial),
         raw: partial.to_owned(),
         replace: token.span,
+        glued: false,
     }
 }
 
@@ -582,7 +649,18 @@ fn empty(caret: usize) -> Place {
         prefix: String::new(),
         raw: String::new(),
         replace: Span::new(caret, caret),
+        glued: false,
     }
+}
+
+/// Whether the range is empty and butts against a character that is not a space: an insert
+/// there would glue to the word before it.
+fn abutting(text: &str, replace: Span) -> bool {
+    replace.start == replace.end
+        && text
+            .get(..replace.start)
+            .and_then(|before| before.chars().next_back())
+            .is_some_and(|last| !last.is_whitespace())
 }
 
 fn slice(text: &str, span: Span) -> &str {
@@ -685,6 +763,140 @@ fn context_of(before: &[String], dict: &crate::command::Dictionary) -> CommandCo
     CommandContext::Start
 }
 
+/// The last command word before the caret, as its first token and its word count: a word in a
+/// name's place — after a word that takes a name, after a field's colon — is a name.
+fn last_command_word(text: &str, tokens: &[Token], caret: usize) -> Option<(usize, usize)> {
+    let folded = |i: usize| fold(slice(text, tokens[i].span));
+    let mut found = None;
+    for i in 0..tokens.len() {
+        if tokens[i].span.start >= caret {
+            break;
+        }
+        if tokens[i].kind != TokenKind::Word {
+            continue;
+        }
+        let named = i > 0
+            && (tokens[i - 1].kind == TokenKind::Colon
+                || (tokens[i - 1].kind == TokenKind::Word
+                    && word_key(&folded(i - 1)).is_some_and(expects_name)));
+        if named {
+            continue;
+        }
+        let one = folded(i);
+        let two = tokens
+            .get(i + 1)
+            .filter(|next| next.kind == TokenKind::Word && next.span.start < caret)
+            .filter(|_| word_key(&format!("{one} {}", folded(i + 1))).is_some());
+        if two.is_some() {
+            found = Some((i, 2));
+        } else if word_key(&one).is_some() {
+            found = Some((i, 1));
+        }
+    }
+    found
+}
+
+/// Where the caret sits in a `log` command (step 2.4 plan §11), when it sits in one: the verb
+/// is the last command word before the caret. The duration comes first; then `type:` and
+/// `date:` in the colon form; the description offers the two names again. A value being typed
+/// stays its part while it begins a name the dictionary knows.
+fn log_context(
+    text: &str,
+    tokens: &[Token],
+    caret: usize,
+    dict: &crate::command::Dictionary,
+) -> Option<CommandContext> {
+    let folded = |i: usize| fold(slice(text, tokens[i].span));
+    let (first, n) = last_command_word(text, tokens, caret)?;
+    if word_key(&folded(first)) != Some("log") {
+        return None;
+    }
+    let value = |token: &Token| matches!(token.kind, TokenKind::Word | TokenKind::Quoted { .. });
+    let mut part = LogPart::Duration;
+    let mut i = first + n;
+    while let Some(token) = tokens.get(i)
+        && token.span.start < caret
+    {
+        // Complete once the caret sits past its end; else it is being typed.
+        if part == LogPart::Duration
+            && token.kind == TokenKind::Word
+            && slice(text, token.span).starts_with(|c: char| c.is_ascii_digit())
+        {
+            if token.span.end < caret {
+                part = LogPart::Parts;
+            }
+            i += 1;
+            continue;
+        }
+        let named = (token.kind == TokenKind::Word)
+            .then(|| part_name(&folded(i)))
+            .flatten()
+            .filter(|_| {
+                tokens
+                    .get(i + 1)
+                    .is_some_and(|next| next.kind == TokenKind::Colon)
+            });
+        let Some(key) = named else {
+            break;
+        };
+        part = if key == "type" {
+            LogPart::Type
+        } else {
+            LogPart::Date
+        };
+        // The value: its complete words, then the one being typed.
+        let start = i + 2;
+        let mut end = start;
+        while end < tokens.len()
+            && tokens[end].span.end < caret
+            && value(&tokens[end])
+            && end - start < RUN
+        {
+            end += 1;
+        }
+        let complete = end - start;
+        let typed = tokens
+            .get(end)
+            .is_some_and(|next| next.span.start < caret && value(next));
+        if typed {
+            end += 1;
+        }
+        let run: Vec<String> = (start..end).map(folded).collect();
+        let joined = run.join(" ");
+        let begins = |names: &[String]| names.iter().any(|name| name.starts_with(&joined));
+        // A date is one word; a type may run over several, and one being typed stays while it
+        // begins a name — or «Нет».
+        let none = words::VOCABULARY
+            .iter()
+            .find(|word| word.key == "none")
+            .map(words_forms)
+            .unwrap_or_default();
+        let kept = complete == 0
+            || (typed && part == LogPart::Type && (begins(&dict.time_types) || begins(&none)));
+        if kept {
+            i = end;
+        } else {
+            part = LogPart::Parts;
+            i = start + 1;
+        }
+    }
+    Some(CommandContext::Log { part })
+}
+
+/// The part of a `log` command a word names (`type`, `date`), when it names one.
+fn part_name(folded: &str) -> Option<&'static str> {
+    words::keyword(folded, &[words::Kind::EntryAttribute]).map(|word| word.key)
+}
+
+/// The forms a keyword is written in: English and Russian.
+fn words_forms(word: &Keyword) -> Vec<String> {
+    word.english
+        .iter()
+        .chain(word.russian)
+        .map(|form| (*form).to_owned())
+        .collect()
+}
+
 /// The command word a folded text names, if any ([`words::command_word`]).
 fn word_key(folded: &str) -> Option<&'static str> {
     words::command_word(folded).map(|w| w.key)
@@ -704,6 +916,8 @@ fn expects_name(key: &str) -> bool {
             | "move_to"
             | "project"
             | "board"
+            // CMD-022: an action word, unless the projects' vocabulary owns the bare word.
+            | "action"
     )
 }
 
@@ -739,7 +953,86 @@ mod tests {
             boards: vec!["demo".into()],
             sprints: vec!["sprint 1".into()],
             special: vec!["me".into(), "today".into()],
+            actions: Vec::new(),
+            time_types: vec!["development".into(), "code review".into()],
         }
+    }
+
+    /// cmd_018: the caret's place in a `log` command (step 2.4 plan §11).
+    #[test]
+    fn cmd_018_the_log_contexts() {
+        let log = |part| CommandContext::Log { part };
+        let of = |text: &str| command_context(text, text.len(), &dict());
+        assert_eq!(of("log"), log(LogPart::Duration));
+        assert_eq!(of("Записать "), log(LogPart::Duration));
+        assert_eq!(of("log 1"), log(LogPart::Duration));
+        assert_eq!(of("log 1h"), log(LogPart::Duration));
+        assert_eq!(of("log 1h "), log(LogPart::Parts));
+        assert_eq!(of("log 1h ty"), log(LogPart::Parts));
+        assert_eq!(of("log 1h type: "), log(LogPart::Type));
+        assert_eq!(of("log 1h тип: dev"), log(LogPart::Type));
+        assert_eq!(of("log 1h type: code rev"), log(LogPart::Type));
+        assert_eq!(of("log 1h type: development "), log(LogPart::Parts));
+        assert_eq!(of("log 1h type: Development дата: "), log(LogPart::Date));
+        assert_eq!(of("log 1h date: tod"), log(LogPart::Date));
+        assert_eq!(of("log 1h date: today fixed "), log(LogPart::Parts));
+        assert_eq!(of("log 1h type: \"De"), log(LogPart::Type));
+        // Another command word ends the command; one in a name's place is a name.
+        assert_eq!(of("log 1h tag "), CommandContext::Word { key: "tag" });
+        assert_eq!(of("tag log "), CommandContext::Start);
+        // The insert replaces the value being typed.
+        let (context, place) = command_site("log 1h type: code rev", 21, &dict());
+        assert_eq!(context, log(LogPart::Type));
+        assert_eq!((place.replace.start, place.replace.end), (13, 21));
+    }
+
+    #[test]
+    fn qry_047_inside_the_entry_group() {
+        let at_end = |text: &str| query_context(text, text.len(), &dict());
+        // The `(` after the word opens the group: the names of an entry are offered there.
+        assert_eq!(at_end("запись ("), QueryContext::EntryNames);
+        assert_eq!(at_end("entry (au"), QueryContext::EntryNames);
+        assert_eq!(
+            at_end("entry (author: "),
+            QueryContext::EntryValues {
+                folded: "author".to_owned(),
+                builtin: Some("reporter"),
+            }
+        );
+        assert_eq!(
+            at_end("entry (тип: "),
+            QueryContext::EntryValues {
+                folded: "тип".to_owned(),
+                builtin: Some("type"),
+            }
+        );
+        assert_eq!(
+            at_end("entry (date: 2026-01"),
+            QueryContext::EntryValues {
+                folded: "date".to_owned(),
+                builtin: Some("date"),
+            }
+        );
+        // An attribute of the projects goes by its name.
+        assert_eq!(
+            at_end("entry (billing: "),
+            QueryContext::EntryValues {
+                folded: "billing".to_owned(),
+                builtin: None,
+            }
+        );
+        // A closed group, or a `(` of the query's own: the usual contexts.
+        assert_eq!(at_end("entry (author: me) "), QueryContext::Names);
+        assert_eq!(at_end("state: open ("), QueryContext::Names);
+        assert_eq!(at_end("state: ("), QueryContext::Names);
+        // A quoted name is data: `author` is `reporter` again.
+        assert_eq!(
+            at_end("\"entry\" (author: "),
+            QueryContext::Values {
+                folded: "author".to_owned(),
+                builtin: Some("reporter"),
+            }
+        );
     }
 
     #[test]
@@ -789,6 +1082,9 @@ mod tests {
         assert_eq!(of("add ", 4), CommandContext::AddRemove { remove: false });
         assert_eq!(of("remove ", 7), CommandContext::AddRemove { remove: true });
         assert_eq!(of("add tag ", 8), CommandContext::Word { key: "tag" });
+        // CMD-022: the `action` prefix takes its word after it, with or without the space yet.
+        assert_eq!(of("action ", 7), CommandContext::Word { key: "action" });
+        assert_eq!(of("action", 6), CommandContext::Word { key: "action" });
         assert_eq!(
             of("state ", 6),
             CommandContext::Attribute {
@@ -815,12 +1111,45 @@ mod tests {
         assert_eq!(of("vote ", 5), CommandContext::Start);
     }
 
+    /// CMD-029, CMD-022: the caret right behind a complete word that takes a name (`state`,
+    /// `action`, no space after it yet) gets its insert behind a space, not glued to the word;
+    /// behind the space the insert lands as it reads.
+    #[test]
+    fn cmd_029_an_insert_behind_a_complete_word_opens_with_a_space() {
+        let one = |text: &str, caret: usize| {
+            let (context, place) = command_site(text, caret, &dict());
+            let suggestions = shape(&place, &[Candidate::new("escalate", Group::Action)]);
+            let suggestion = &suggestions[0];
+            (
+                context,
+                suggestion.text.clone(),
+                suggestion.replace,
+                suggestion.caret,
+            )
+        };
+        let (context, text, replace, caret) = one("action", 6);
+        assert_eq!(context, CommandContext::Word { key: "action" });
+        assert_eq!(text, " escalate");
+        assert_eq!((replace.start, replace.end), (6, 6));
+        assert_eq!(caret, "action escalate ".len());
+
+        let (context, text, replace, _) = one("action ", 7);
+        assert_eq!(context, CommandContext::Word { key: "action" });
+        assert_eq!(text, "escalate");
+        assert_eq!((replace.start, replace.end), (7, 7));
+
+        // A complete attribute is the same position.
+        assert!(command_site("state", 5, &dict()).1.glued);
+        assert!(!command_site("state ", 6, &dict()).1.glued);
+    }
+
     #[test]
     fn cmd_029_shape_matches_ranks_and_quotes() {
         let place = Place {
             prefix: "in".into(),
             raw: "in".into(),
             replace: Span::new(6, 8),
+            glued: false,
         };
         let suggestions = shape(
             &place,
@@ -846,6 +1175,7 @@ mod tests {
             prefix: String::new(),
             raw: String::new(),
             replace: Span::new(0, 0),
+            glued: false,
         };
         let suggestions = shape(&place, &[Candidate::new("star", Group::Value)]);
         assert_eq!(suggestions[0].text, "\"star\"");

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from rule_log\n         where module_id = $1 and id not in (\n             select id from rule_log where module_id = $1 order by id desc limit $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd93bac5d3a0edb47e5c1aad998407d1b9bc55acf380a9ef2f6633a58e0d19e3"
+}

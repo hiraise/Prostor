@@ -5,6 +5,7 @@ pub mod access;
 pub mod accounts;
 pub mod attachments;
 pub mod auth;
+pub mod automation;
 pub mod boards;
 pub mod comments;
 pub mod duration;
@@ -23,6 +24,7 @@ pub mod secret;
 pub mod settings;
 pub mod sharing;
 pub mod text;
+pub mod time;
 pub mod validation;
 
 /// Internal user ID.
@@ -49,6 +51,8 @@ pub type SavedSearchId = i64;
 pub type SubscriptionId = i64;
 /// Internal comment ID.
 pub type CommentId = i64;
+/// Internal time entry ID.
+pub type TimeEntryId = i64;
 /// Internal attachment ID.
 pub type AttachmentId = i64;
 /// Internal link type ID.

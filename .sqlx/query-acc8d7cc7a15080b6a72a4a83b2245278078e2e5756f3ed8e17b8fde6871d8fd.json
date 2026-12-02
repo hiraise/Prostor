@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) as \"entries!\", count(distinct e.project_id) as \"projects!\"\n         from time_entries e\n         where e.id in (select entry_id from time_entry_values where value_id = $1)\n            or e.type_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entries!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "projects!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "acc8d7cc7a15080b6a72a4a83b2245278078e2e5756f3ed8e17b8fde6871d8fd"
+}

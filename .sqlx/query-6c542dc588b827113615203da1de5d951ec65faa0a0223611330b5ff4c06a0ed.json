@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select value from issue_int_values where issue_id = $1 and field_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issue_int_values",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6c542dc588b827113615203da1de5d951ec65faa0a0223611330b5ff4c06a0ed"
+}

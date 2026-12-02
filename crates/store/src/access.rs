@@ -309,7 +309,8 @@ pub async fn administrator_remains(conn: &mut PgConnection) -> Result<bool, sqlx
     sqlx::query_scalar!(
         r#"with active as (
              select id from users
-             where disabled_at is null and deleted_at is null and builtin is distinct from 'guest'
+             where disabled_at is null and deleted_at is null
+               and builtin is distinct from 'guest' and builtin is distinct from 'automation'
            )
            select exists(
              select 1 from role_assignments a join roles r on r.id = a.role_id

@@ -246,6 +246,7 @@ async fn history(
             direction,
             limit,
             around_comment: None,
+            time: false,
         },
     )
     .await?;

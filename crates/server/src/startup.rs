@@ -109,6 +109,14 @@ pub async fn start(
     if prostor_service::seed::ensure_default_fields(&state.db, language).await? {
         tracing::info!("created the default field set");
     }
+    // The built-in work type (TIME-017).
+    if prostor_service::time::attributes::ensure_system(&state.db, language).await? {
+        tracing::info!("created the built-in work type");
+    }
+    // The hidden automation account (AUT-016) and the shipped rule sets (AUT-029).
+    if prostor_service::automation::ensure_system(&state.db).await? {
+        tracing::info!("created the automation account");
+    }
     // And the built-in link types (LNK-002).
     if prostor_service::issue_links::ensure_default_types(&state.db, language).await? {
         tracing::info!("created the built-in link types");
@@ -130,6 +138,15 @@ pub async fn start(
             dir: state.files.root().display().to_string(),
             error,
         })?;
+    // The automation engine's file writes (§4.3) go to the same store, registered once here,
+    // beside the instance's secret key — rule executions open sealed secret settings with it
+    // (AUT-054) — and the shared outbound HTTP client of scripts, which refuses private
+    // networks (AUT-053).
+    prostor_service::automation::set_file_store(state.files.clone());
+    if let Some(key) = state.settings.secret_key() {
+        prostor_service::automation::set_secret_key(prostor_domain::secret::Key::clone(key));
+    }
+    prostor_service::automation::http::set_shared(false);
     let runner = Runner::start(state.db.clone(), handlers, runner, Some(bus.subscribe()));
     // The notification sweep fires due batches every few seconds, off the request path (plan
     // step 1.10 §3.4); the live purge's interval pattern. The mail state rides along so it can
@@ -140,12 +157,27 @@ pub async fn start(
         services_stop.clone(),
     ));
 
+    // The scheduler of the rule sets (step 2.3 §7.2) queues due runs for the runner started
+    // above; its first step comes at once, so a run missed while the server was down is caught
+    // up as soon as it is back.
+    let schedule_task = tokio::spawn(prostor_service::automation::ticker(
+        state.db.clone(),
+        services_stop.clone().cancelled_owned(),
+    ));
+
     state.lifecycle.set(Phase::Ready);
     tracing::info!("Prostor is ready");
     Ok(Some(Services {
         runner,
         stop: services_stop,
-        tasks: vec![bus_task, follow_task, access_task, live_task, notify_task],
+        tasks: vec![
+            bus_task,
+            follow_task,
+            access_task,
+            live_task,
+            notify_task,
+            schedule_task,
+        ],
     }))
 }
 

@@ -6,13 +6,18 @@
 //! Comments are the records of their posting; edits, deletions and restorations of comments are
 //! records too but never stream items (HIST-006). A deleted comment is a placeholder. A change
 //! made by a comment's author within a minute after it is grouped under it (HIST-011).
+//!
+//! Time entries are items of their own at their `time_added` records (TIME-034): an edit, a
+//! deletion and a restoration of an entry are records too, but never items. A deleted entry is a
+//! placeholder; an entry is shown by the issue it lies on.
 
 use prostor_domain::access::Access;
+use prostor_domain::access::permission::Permission;
 use prostor_domain::fields::FieldKind;
 use prostor_domain::issues::history::{ChangeKind, LoggedLink, clone_of, read_ref};
 use prostor_domain::issues::rights;
 use prostor_domain::{
-    AttachmentId, CommentId, FieldId, GroupId, IssueId, ProjectId, TagId, UserId,
+    AttachmentId, CommentId, FieldId, GroupId, IssueId, ProjectId, TagId, TimeEntryId, UserId,
 };
 use prostor_store::PgPool;
 use prostor_store::attachments as store_attachments;
@@ -24,6 +29,7 @@ use prostor_store::issues::{self, Issue};
 use prostor_store::links::{self as store_links, LinkType, Linked};
 use prostor_store::projects::{self, Project};
 use prostor_store::tags::{self as store_tags, Tag};
+use prostor_store::time::entries as store_entries;
 use prostor_store::users::User;
 use prostor_store::value_sets::{self, Value as SetValue};
 use serde_json::Value as Json;
@@ -34,6 +40,7 @@ use super::values::{self, ProjectFields};
 use crate::attachments::AttachmentView;
 use crate::comments::{self, CommentView};
 use crate::text::Refs;
+use crate::time::entries as time_entries;
 use crate::{Error, Result};
 
 /// Most items on one page.
@@ -50,6 +57,8 @@ pub struct Query {
     pub comments: bool,
     /// Change records (HIST-008).
     pub changes: bool,
+    /// Time entries (HIST-008, TIME-034).
+    pub time: bool,
     pub from: Option<i64>,
     pub direction: Direction,
     pub limit: i64,
@@ -70,12 +79,16 @@ pub enum Item {
         entry: Entry,
         comment: Box<CommentView>,
     },
+    /// A time entry, at its logging record; a placeholder when deleted (TIME-034).
+    Time { entry: Entry, id: TimeEntryId },
 }
 
 impl Item {
     pub fn entry(&self) -> &Entry {
         match self {
-            Item::Change { entry, .. } | Item::Comment { entry, .. } => entry,
+            Item::Change { entry, .. } | Item::Comment { entry, .. } | Item::Time { entry, .. } => {
+                entry
+            }
         }
     }
 }
@@ -106,6 +119,8 @@ pub struct ActivityPage {
     /// Issues named by link records that the viewer may follow; their projects are in
     /// `projects`.
     pub linked: Vec<Linked>,
+    /// The entries the time items show, with what they refer to (TIME-034).
+    pub time: time_entries::Many,
 }
 
 fn ids_of(json: Option<&Json>) -> Vec<i64> {
@@ -139,12 +154,16 @@ fn kinds(query: &Query) -> Vec<String> {
         kinds.extend(
             ChangeKind::ALL
                 .into_iter()
-                .filter(|k| !k.is_comment())
+                .filter(|k| !k.is_comment() && !k.is_time_entry())
                 .map(|k| k.key().to_owned()),
         );
     }
     if query.comments {
         kinds.push(ChangeKind::Comment.key().to_owned());
+    }
+    if query.time {
+        // The other time records are never items (TIME-034).
+        kinds.push(ChangeKind::TimeAdded.key().to_owned());
     }
     kinds
 }
@@ -155,6 +174,8 @@ struct Context<'a> {
     issue: Issue,
     fields: ProjectFields,
     private_read: bool,
+    /// `time.read` in the project: the viewer reads every entry; else only their own.
+    time_read: bool,
     kinds: Vec<String>,
 }
 
@@ -261,6 +282,25 @@ async fn run(
         } else {
             store_comments::get_many(&mut *conn, &comment_ids).await?
         };
+        // Entries of the batch: a record stays when the viewer reads its entry and the entry
+        // still lies on the issue (TIME-034); a deleted one stays as a placeholder.
+        let entry_ids: Vec<TimeEntryId> = batch
+            .iter()
+            .filter(|e| e.kind == ChangeKind::TimeAdded.key())
+            .filter_map(|e| e.entry_id)
+            .collect();
+        let read_entries: Vec<TimeEntryId> = if entry_ids.is_empty() {
+            Vec::new()
+        } else {
+            store_entries::readable_on(
+                &mut *conn,
+                cx.issue.id,
+                &entry_ids,
+                cx.time_read,
+                cx.viewer.user(),
+            )
+            .await?
+        };
         let batch_len = batch.len();
         for (index, mut entry) in batch.into_iter().enumerate() {
             if i64::try_from(kept.len()).unwrap_or(i64::MAX) >= limit {
@@ -280,6 +320,11 @@ async fn run(
                     continue;
                 }
                 kept.push((entry, Some(comment)));
+                continue;
+            }
+            if entry.kind == ChangeKind::TimeAdded.key()
+                && entry.entry_id.is_none_or(|id| !read_entries.contains(&id))
+            {
                 continue;
             }
             if entry.kind == ChangeKind::Field.key() {
@@ -375,7 +420,7 @@ pub async fn page(
     id: IssueId,
     query: Query,
 ) -> Result<ActivityPage> {
-    if !query.comments && !query.changes {
+    if !query.comments && !query.changes && !query.time {
         return Ok(ActivityPage::default());
     }
     let mut conn = pool.acquire().await?;
@@ -392,13 +437,14 @@ pub(crate) async fn page_of(
     project: &Project,
     query: Query,
 ) -> Result<ActivityPage> {
-    if !query.comments && !query.changes {
+    if !query.comments && !query.changes && !query.time {
         return Ok(ActivityPage::default());
     }
     let cx = Context {
         viewer,
         fields: values::of_project(conn, issue.project_id).await?,
         private_read: rights::may_read_private(viewer, issue.project_id),
+        time_read: viewer.has_in(Permission::TimeRead, issue.project_id),
         kinds: kinds(&query),
         issue,
     };
@@ -462,6 +508,8 @@ async fn group_with_comments(
         .iter()
         .filter(|(_, c)| c.is_none())
         .map(|(e, _)| e)
+        // A time entry stands alone: it is not grouped under a comment.
+        .filter(|e| e.kind != ChangeKind::TimeAdded.key())
         .collect();
     let (Some(first), Some(last)) = (
         changes.iter().map(|e| e.at).min(),
@@ -640,9 +688,31 @@ async fn describe(
     } else {
         store_fields::get_many(&mut *conn, &field_ids).await?
     };
+    // The entries of the time records, with what they refer to (TIME-034): one read.
+    let entry_ids: Vec<TimeEntryId> = kept
+        .iter()
+        .map(|(e, _)| e)
+        .filter(|e| e.kind == ChangeKind::TimeAdded.key())
+        .filter_map(|e| e.entry_id)
+        .collect();
+    let time = if entry_ids.is_empty() {
+        time_entries::Many::default()
+    } else {
+        let found = store_entries::get_entries(&mut *conn, &entry_ids).await?;
+        time_entries::describe(&mut *conn, cx.viewer, found).await?
+    };
     let mut views = described.comments.into_iter();
     let mut items = Vec::with_capacity(kept.len());
     for ((entry, comment), after_comment) in kept.into_iter().zip(grouped) {
+        if entry.kind == ChangeKind::TimeAdded.key() {
+            // `run` kept the record only for an entry the viewer reads that lies on the issue.
+            if let Some(id) = entry.entry_id
+                && time.entries.iter().any(|e| e.id == id)
+            {
+                items.push(Item::Time { entry, id });
+            }
+            continue;
+        }
         match comment {
             Some(_) => {
                 let Some(view) = views.next() else { continue };
@@ -671,6 +741,7 @@ async fn describe(
         files: described.files,
         link_types,
         linked,
+        time,
     })
 }
 

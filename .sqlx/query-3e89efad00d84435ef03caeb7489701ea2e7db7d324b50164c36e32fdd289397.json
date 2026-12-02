@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id from users\n           where deleted_at is null and builtin is distinct from 'automation'\n             and ($1 or builtin is distinct from 'guest')\n             and (strpos(lower(full_name), lower($2)) > 0 or strpos(lower(username), lower($2)) > 0)\n             and (lower(full_name), id) > (lower($3), $4)\n           order by lower(full_name), id\n           limit $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3e89efad00d84435ef03caeb7489701ea2e7db7d324b50164c36e32fdd289397"
+}

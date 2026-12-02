@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from scheduled_runs where module_id = $1 and project_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bfab09733fdf322e50ecaf75bfea5cdf4f2c3806bf0904be5293d95d8ae6d3df"
+}

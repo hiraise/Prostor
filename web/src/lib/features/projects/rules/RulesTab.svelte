@@ -1,9 +1,11 @@
 <script lang="ts">
   import { brand } from '#lib/i18n/messages/brand.ts';
-  // The project's built-in rules (AUT-023): one row per rule of the registry — its name, a switch
-  // that PATCHes the rule with the project's version, and what the rule still lacks as a gray note
-  // linking to the «Fields» tab. A `conflict` reloads the tab and asks to repeat; without the
-  // settings right the switches are disabled with a tooltip. Rows are cards on phones (§11).
+  // The project's rules (AUT-023, AUT-025): two groups, each with its own load. «Встроенные
+  // правила» — one row per rule of the registry: its name, a switch that PATCHes the rule with the
+  // project's version, and what the rule still lacks as a gray note linking to the «Fields» tab. A
+  // `conflict` reloads the group and asks to repeat; without the settings right the switches are
+  // disabled with a tooltip. «Наборы правил» is the attached rule sets (AUT-025). Rows are cards
+  // on phones (§11).
   import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
 
@@ -16,6 +18,8 @@
 
   import { canConfigure } from '../projects.ts';
   import * as m from './messages.ts';
+  import ProjectSets from './ProjectSets.svelte';
+  import RuleSwitch from './RuleSwitch.svelte';
 
   let { project }: { project: Project } = $props();
 
@@ -86,46 +90,52 @@
 <PageHeader title={m.title()} />
 <p class="lead">{m.lead()}</p>
 
-{#if failed !== null}
-  <ErrorState error={failed} onretry={load} />
-{:else if items === null}
-  <div class="loading"><Spinner /></div>
-{:else}
-  <ul class="rules">
-    {#each items as rule (rule.rule)}
-      <li class="row" class:off={!rule.enabled}>
-        <div class="line">
-          <span id="{uid}-{rule.rule}" class="name">{rule.name}</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={rule.enabled}
-            aria-labelledby="{uid}-{rule.rule}"
-            aria-describedby={rule.needs_setup.length > 0 ? `${uid}-${rule.rule}-note` : undefined}
-            disabled={!allowed || busy === rule.rule}
-            title={!allowed ? m.noRights() : undefined}
-            onclick={() => void toggle(rule)}
-          >
-            <span class="knob" aria-hidden="true"></span>
-          </button>
-        </div>
-        {#if rule.needs_setup.length > 0}
-          <p id="{uid}-{rule.rule}-note" class="note">
-            {m.needSetup()}
-            {rule.needs_setup.map(needText).join('; ')}.
-            <a href={fieldsHref}>{m.openFields()}</a>
-          </p>
-        {/if}
-      </li>
-    {/each}
-  </ul>
-{/if}
+<section class="group" aria-labelledby="{uid}-builtin">
+  <h2 id="{uid}-builtin" class="group-title">{m.builtinTitle()}</h2>
+  {#if failed !== null}
+    <ErrorState error={failed} level={3} onretry={load} />
+  {:else if items === null}
+    <div class="loading"><Spinner /></div>
+  {:else}
+    <ul class="rules">
+      {#each items as rule (rule.rule)}
+        <li class="row" class:off={!rule.enabled}>
+          <div class="line">
+            <span id="{uid}-{rule.rule}" class="name">{rule.name}</span>
+            <RuleSwitch
+              checked={rule.enabled}
+              labelledby="{uid}-{rule.rule}"
+              describedby={rule.needs_setup.length > 0 ? `${uid}-${rule.rule}-note` : undefined}
+              disabled={!allowed || busy === rule.rule}
+              title={!allowed ? m.noRights() : undefined}
+              onclick={() => void toggle(rule)}
+            />
+          </div>
+          {#if rule.needs_setup.length > 0}
+            <p id="{uid}-{rule.rule}-note" class="note">
+              {m.needSetup()}
+              {rule.needs_setup.map(needText).join('; ')}.
+              <a href={fieldsHref}>{m.openFields()}</a>
+            </p>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<ProjectSets {project} {allowed} />
 
 <style>
   .lead {
     margin: 0;
     padding: 0 var(--space-6);
     color: var(--color-text-muted);
+  }
+
+  .group-title {
+    margin: var(--space-6) var(--space-4) 0;
+    font-size: var(--text-lg);
   }
 
   .loading {
@@ -168,46 +178,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* The switch: a track with a knob; the state never rests on color alone (UI-032). The whole
-     control is the target, so it keeps the smallest touch size (§11). */
-  button {
-    flex: none;
-    display: flex;
-    align-items: center;
-    width: 3rem;
-    height: 2rem;
-    padding: 2px;
-    border: 1px solid var(--color-border-control);
-    border-radius: var(--radius-full);
-    background: var(--color-surface);
-    cursor: pointer;
-    transition: background 120ms ease;
-  }
-
-  button[aria-checked='true'] {
-    background: var(--color-brand);
-    border-color: var(--color-brand);
-    justify-content: flex-end;
-  }
-
-  button:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
-
-  .knob {
-    width: calc(2rem - 6px);
-    height: calc(2rem - 6px);
-    border-radius: var(--radius-full);
-    background: var(--color-surface);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
-    transition: background 120ms ease;
-  }
-
-  button:not([aria-checked='true']) .knob {
-    background: var(--color-border-control);
-  }
-
   .note {
     margin: 0;
     padding-inline-start: var(--space-2);
@@ -225,16 +195,6 @@
   @media (pointer: coarse) {
     .line {
       min-height: 2.75rem;
-    }
-
-    button {
-      width: 3.5rem;
-      height: 2.75rem;
-    }
-
-    .knob {
-      width: calc(2.75rem - 8px);
-      height: calc(2.75rem - 8px);
     }
 
     .note a {
@@ -262,16 +222,6 @@
 
     .note {
       padding-inline-start: 0;
-    }
-  }
-
-  @media (forced-colors: active) {
-    button {
-      border-color: ButtonBorder;
-    }
-
-    button[aria-checked='true'] .knob {
-      background: HighlightText;
     }
   }
 </style>

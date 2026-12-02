@@ -259,6 +259,7 @@ fn query() -> Query {
     Query {
         comments: true,
         changes: true,
+        time: false,
         from: None,
         direction: Direction::Older,
         limit: 50,

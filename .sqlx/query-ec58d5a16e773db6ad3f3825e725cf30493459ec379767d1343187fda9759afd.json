@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select v.entry_id, v.attribute_id, a.name as \"attribute_name\",\n                  a.builtin as \"attribute_builtin\",\n                  v.value_id, val.name as \"value_name\", val.color, val.archived_at\n           from time_entry_values v\n           join time_attributes a on a.id = v.attribute_id\n           join time_attribute_values val on val.id = v.value_id\n           where v.entry_id = any($1)\n           order by v.entry_id, v.attribute_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entry_values",
+            "name": "entry_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attribute_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entry_values",
+            "name": "attribute_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "attribute_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "time_attributes",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "attribute_builtin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "time_attributes",
+            "name": "builtin"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "value_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entry_values",
+            "name": "value_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "value_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "color",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "color"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "time_attribute_values",
+            "name": "archived_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "ec58d5a16e773db6ad3f3825e725cf30493459ec379767d1343187fda9759afd"
+}

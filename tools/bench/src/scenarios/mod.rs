@@ -118,7 +118,10 @@ impl Scenario {
         match self {
             Self::List => Some("the «fixed bugs in all projects» tail, D-054"),
             Self::Board | Self::Search | Self::Open | Self::Export => None,
-            Self::Change => Some("the rule variants (state cascade, card move), D-049"),
+            Self::Change => Some(
+                "the rule variants (state cascade, card move), D-049, and the `rule script` \
+                 variant of step 2.3 §9, whose own line is 50 ms p95 (D-072 records the numbers)",
+            ),
             Self::Command => Some(
                 "the bulk variant is one whole job over ≈50 issues — its p95 is the job's, \
                  not one apply's (step 2.1 §8) — and the one-issue variant sits a few ms \
@@ -166,6 +169,8 @@ impl Scenario {
                 "state cascade",
                 "assignee warning",
                 "card move",
+                "rule script",
+                "rule machine",
             ],
             Self::Command => &["one issue", "bulk job"],
             Self::Export => &["csv", "xlsx"],
@@ -214,6 +219,8 @@ impl Scenario {
             Self::Change if variant == 1 => issue::state_cascade(catalog, node, conn, rng).await,
             Self::Change if variant == 2 => issue::assignee_warning(catalog, node, conn, rng).await,
             Self::Change if variant == 3 => board::move_card(catalog, node, conn, rng).await,
+            Self::Change if variant == 4 => issue::rule_script(catalog, node, rng).await,
+            Self::Change if variant == 5 => issue::rule_machine(catalog, node, rng).await,
             Self::Command if variant == 1 => command::bulk(catalog, node, conn, rng).await,
             Self::Command => command::one(catalog, node, conn, rng).await,
             Self::Export => export::run(catalog, node, rng, variant).await,

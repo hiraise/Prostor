@@ -277,6 +277,7 @@ async fn link_records(
             direction: Way::Newer,
             limit: 100,
             around_comment: None,
+            time: false,
         },
     )
     .await

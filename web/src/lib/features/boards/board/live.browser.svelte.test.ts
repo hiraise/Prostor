@@ -7,6 +7,8 @@ import type { CardBatchAnswer, LiveEvent } from '#lib/api/schema.gen.ts';
 import type { TopicHandlers } from '#lib/live/connection.ts';
 import { setAccessForTests, setSessionForTests } from '#lib/session/index.ts';
 
+import { issue as fullIssue, issuePage } from '#lib/features/issues/test-data.ts';
+
 import { fakeApi, type FakeRequest, type FakeRoute } from '../../../../test/fake-api.ts';
 import { MEMBER, SESSION, board, issue, view } from '../test-data.ts';
 import BoardPage from './BoardPage.svelte';
@@ -110,15 +112,29 @@ describe('BRD-114: the live board', () => {
     expect(batches[0]?.body).toEqual({ issues: [102, 104, 105], sprint: 7 });
   });
 
-  it('drops a deleted issue at once', async () => {
+  it('drops a deleted issue at once, and closes its popup', async () => {
     const connection = new FakeConnection();
-    const calls = server({});
-    await shown(connection);
+    const calls = server({
+      'GET /issues/101/page': {
+        body: issuePage(fullIssue({ id: 101, readable_id: 'WEB-101', summary: 'Login form' })),
+      },
+    });
+    const screen = await shown(connection);
+    const card = screen.getByRole('link', { name: 'WEB-101' });
+    await card.click();
+    const popup = screen.getByRole('dialog', { name: 'WEB-101 Login form' });
+    await expect
+      .element(popup.getByRole('heading', { name: 'Login form', level: 1 }))
+      .toBeVisible();
+    // Deleted from anywhere — here by the event another tab's deletion sends.
     connection.send('issue', 101, 'deleted');
     await vi.waitFor(() => {
       expect(summaries('Open')).toEqual(['Logout']);
     });
     expect(calls.some((call) => call.path.endsWith('/batch'))).toBe(false);
+    // The popup of an issue that is gone closes (ISS-028).
+    await expect.element(popup).not.toBeInTheDocument();
+    await expect.element(card).not.toBeInTheDocument();
   });
 
   it('reloads the view when the board changes, and shows not found when it is gone', async () => {

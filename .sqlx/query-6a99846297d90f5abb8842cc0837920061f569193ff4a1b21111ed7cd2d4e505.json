@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update time_attribute_values\n         set archived_at = case when $2 then now() else null end\n         where id = $1 and (archived_at is null) = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a99846297d90f5abb8842cc0837920061f569193ff4a1b21111ed7cd2d4e505"
+}

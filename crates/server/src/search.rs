@@ -409,6 +409,7 @@ fn problem_code(code: ProblemCode) -> QueryProblemCode {
         ProblemCode::BadDate => Q::BadDate,
         ProblemCode::BadNumber => Q::BadNumber,
         ProblemCode::NotSortable => Q::NotSortable,
+        ProblemCode::EntryGroupOp => Q::EntryGroupOp,
         ProblemCode::TooManySortKeys => Q::TooManySortKeys,
         ProblemCode::DeletedReference => Q::DeletedReference,
         ProblemCode::SameFieldTwice => Q::SameFieldTwice,

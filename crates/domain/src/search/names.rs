@@ -29,6 +29,13 @@ pub struct Needs {
     /// Every board the viewer can view, with its sprints: `board: any` / `none` and `sprint:`
     /// (a sprint name may be on any board).
     pub all_boards: bool,
+    /// The folded names of the entry attributes a group names (step 2.4 plan §10); the
+    /// authors and the values go through `people` and `words`.
+    pub time_names: BTreeSet<String>,
+    /// A group names the work type: its values are wanted.
+    pub time_types: bool,
+    /// `перерасход`: the tracking of the projects in scope is wanted.
+    pub overrun: bool,
 }
 
 pub fn needs(q: &Query) -> Needs {
@@ -75,12 +82,64 @@ fn walk(expr: &Expr, out: &mut Needs) {
                         whole = true;
                         from.iter().chain(to.iter()).for_each(|a| value(a, out));
                     }
+                    // Walked as the condition's own group below.
+                    ItemKind::Group(_) => {}
                 }
             }
             if whole {
                 out.whole_sets.insert(name.clone());
             }
             out.names.insert(name);
+            if !cond.name.quoted
+                && words::keyword(&fold(&cond.name.text), &[Kind::Attribute])
+                    .is_some_and(|w| w.key == "overrun")
+            {
+                out.overrun = true;
+            }
+            for item in &cond.items {
+                if let ItemKind::Group(inner) = &item.kind {
+                    group(inner, out);
+                }
+            }
+        }
+    }
+}
+
+/// The conditions inside an entry group: people and values as elsewhere, the names of the
+/// scope's entry attributes, and the work type when it is named. A bare word is `текст:`.
+fn group(expr: &Expr, out: &mut Needs) {
+    match expr {
+        Expr::And(list) | Expr::Or(list) => list.iter().for_each(|e| group(e, out)),
+        Expr::Not(inner, _) => group(inner, out),
+        Expr::Error(_) => {}
+        Expr::Text(atom) => {
+            out.texts.insert(atom.text.trim().to_owned());
+        }
+        Expr::Cond(cond) => {
+            if may_hold_text(&cond.name) {
+                for item in &cond.items {
+                    if let ItemKind::Value(atom) = &item.kind {
+                        out.texts.insert(atom.text.trim().to_owned());
+                    }
+                }
+            }
+            for item in &cond.items {
+                match &item.kind {
+                    ItemKind::Value(atom) => value(atom, out),
+                    ItemKind::Range(from, to) => {
+                        from.iter().chain(to).for_each(|a| value(a, out));
+                    }
+                    ItemKind::Group(_) => {}
+                }
+            }
+            let folded = fold(&cond.name.text);
+            match words::entry_name(&folded).map(|w| w.key) {
+                Some("type") => out.time_types = true,
+                Some(_) => {}
+                None => {
+                    out.time_names.insert(folded);
+                }
+            }
         }
     }
 }
@@ -125,7 +184,7 @@ fn may_hold_text(name: &Atom) -> bool {
     if name.quoted {
         return true;
     }
-    match words::keyword(&fold(&name.text), &[Kind::Attribute]) {
+    match words::keyword(&fold(&name.text), &[Kind::Attribute, Kind::EntryAttribute]) {
         Some(word) => matches!(word.key, "summary" | "description" | "comments" | "text"),
         None => true,
     }
@@ -195,6 +254,21 @@ mod tests {
         assert!(super::needs(&prostor_query::parse("board: none")).all_boards);
         assert!(super::needs(&prostor_query::parse("sprint: \"A/B\"")).all_boards);
         assert!(!super::needs(&prostor_query::parse("\"board\": none")).all_boards);
+    }
+
+    #[test]
+    fn qry_047_an_entry_group_needs_its_attributes() {
+        let needs = needs(&prostor_query::parse(
+            "запись (автор: я тип: Разработка Billing: Да \"fix crash\") overrun: any",
+        ));
+        assert_eq!(needs.time_names.iter().collect::<Vec<_>>(), vec!["billing"]);
+        assert!(needs.time_types && needs.overrun);
+        assert!(needs.people.contains("я"));
+        assert!(needs.words.contains("разработка") && needs.words.contains("да"));
+        assert!(needs.texts.contains("fix crash"));
+        // The group's names are not looked up among the fields.
+        assert!(!needs.names.contains("billing") && !needs.names.contains("тип"));
+        assert!(!super::needs(&prostor_query::parse("запись: есть")).overrun);
     }
 
     #[test]

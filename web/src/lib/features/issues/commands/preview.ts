@@ -63,7 +63,9 @@ export function rows(
       case 'move':
       case 'link':
       case 'duplicate':
-      case 'board': {
+      case 'board':
+      case 'action': {
+        // An action rule's word: the row names the rule by its title.
         for (const name of operation.names ?? []) {
           row.parts.push({
             text: name,

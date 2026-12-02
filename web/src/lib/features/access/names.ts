@@ -225,6 +225,55 @@ export const permissions: Record<PermissionKey, Described> = {
       ru: 'Удалять любые вложения. Свои может удалить каждый.',
     },
   ),
+  'automation.read': described(
+    { en: 'View automation', ru: 'Просмотр автоматизации' },
+    {
+      en: 'See rule sets attached to a project, open their scripts and download them.',
+      ru: 'Видеть наборы правил, прикреплённые к проекту, открывать и скачивать их сценарии.',
+    },
+  ),
+  'automation.update': described(
+    { en: 'Manage automation', ru: 'Управление автоматизацией' },
+    {
+      en: 'Create, edit, delete and upload rule sets in every project that holds this right.',
+      ru: 'Создавать, изменять, удалять и загружать наборы правил в каждом проекте с этим правом.',
+    },
+  ),
+  'time.create': described(
+    { en: 'Log own time', ru: 'Запись своего времени' },
+    {
+      en: 'Add time entries for oneself and see one’s own. To edit them needs its own right.',
+      ru: 'Добавлять свои записи времени и видеть их. Чтобы менять их, нужно отдельное право.',
+    },
+  ),
+  'time.create.other': described(
+    { en: 'Log time for others', ru: 'Запись времени за других' },
+    {
+      en: 'Add time entries on behalf of other people. Includes logging one’s own time.',
+      ru: 'Добавлять записи времени от имени других людей. Включает запись своего времени.',
+    },
+  ),
+  'time.read': described(
+    { en: 'Read time entries', ru: 'Просмотр записей времени' },
+    {
+      en: 'See the time entries of everyone on an issue.',
+      ru: 'Видеть записи времени любого человека в задаче.',
+    },
+  ),
+  'time.update.own': described(
+    { en: 'Edit own time entries', ru: 'Изменение своих записей времени' },
+    {
+      en: 'Change and delete time entries one wrote.',
+      ru: 'Менять и удалять свои записи времени.',
+    },
+  ),
+  'time.update.any': described(
+    { en: 'Edit any time entry', ru: 'Изменение любых записей времени' },
+    {
+      en: 'Change and delete the time entries of other people. Includes reading all entries and editing one’s own.',
+      ru: 'Менять и удалять записи времени других людей. Включает просмотр всех записей и изменение своих.',
+    },
+  ),
 };
 
 export const entities: Record<PermissionEntity, () => string> = {
@@ -235,6 +284,8 @@ export const entities: Record<PermissionEntity, () => string> = {
   comment: msg({ en: 'Comments', ru: 'Комментарии' }),
   attachment: msg({ en: 'Attachments', ru: 'Вложения' }),
   visibility: msg({ en: 'Visibility', ru: 'Видимость' }),
+  automation: msg({ en: 'Automation', ru: 'Автоматизация' }),
+  time: msg({ en: 'Time', ru: 'Время' }),
 };
 
 export const operations: Record<PermissionOperation, () => string> = {

@@ -266,6 +266,47 @@ pub async fn on_issues(
         .collect())
 }
 
+/// Every tag on these issues, whoever owns them (§4.4): the automation sandbox reads them —
+/// trusted rules see every one, as they do the comments.
+pub async fn all_on_issues(
+    db: impl PgExecutor<'_>,
+    issues: &[IssueId],
+) -> Result<Vec<(IssueId, Tag)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "select it.issue_id, t.id, t.name, t.owner_id, t.color, t.version, t.created_at,
+                t.view_users, t.view_groups, t.use_users, t.use_groups, t.edit_users,
+                t.edit_groups
+         from issue_tags it join tags t on t.id = it.tag_id
+         where it.issue_id = any($1)
+         order by it.issue_id, lower(t.name), t.id",
+        issues,
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                r.issue_id,
+                Tag {
+                    id: r.id,
+                    name: r.name,
+                    owner_id: r.owner_id,
+                    color: r.color,
+                    version: r.version,
+                    created_at: r.created_at,
+                    view_users: r.view_users,
+                    view_groups: r.view_groups,
+                    use_users: r.use_users,
+                    use_groups: r.use_groups,
+                    edit_users: r.edit_users,
+                    edit_groups: r.edit_groups,
+                },
+            )
+        })
+        .collect())
+}
+
 /// Every tag on an issue, whoever owns it: for the per-issue limit.
 pub async fn count_on_issue(db: impl PgExecutor<'_>, issue: IssueId) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar!(

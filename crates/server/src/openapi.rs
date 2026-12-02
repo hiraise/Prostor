@@ -35,6 +35,8 @@ use crate::auth::SESSION_COOKIE;
         (name = "boards", description = "Boards, their columns and sprints, and the board view"),
         (name = "notifications", description = "Notification settings, subscriptions, the inbox and watchers"),
         (name = "content", description = "Rich text: previews of Markdown"),
+        (name = "automation", description = "Rule sets: the automation packages and their modules"),
+        (name = "time", description = "Time tracking: the lists a time entry may carry, and tracking as each project sets it"),
     )
 )]
 pub struct ApiDoc;

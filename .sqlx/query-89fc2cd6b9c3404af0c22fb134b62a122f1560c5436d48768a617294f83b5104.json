@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into time_entry_values (entry_id, attribute_id, value_id)\n         select e.id, $1, $2 from time_entries e\n         where e.project_id = $3\n           and not exists (select 1 from time_entry_values v where v.entry_id = e.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89fc2cd6b9c3404af0c22fb134b62a122f1560c5436d48768a617294f83b5104"
+}

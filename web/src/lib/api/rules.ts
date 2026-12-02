@@ -30,6 +30,7 @@ export function ruleMessageText(message: Message): string {
     case 'draft_saved':
       return texts.draftCopied({ issue: params.issue ?? '' });
     default:
-      return texts.ruleRan();
+      // A script set's own message (AUT-057): its text arrived translated, as a param.
+      return params.text ?? texts.ruleRan();
   }
 }

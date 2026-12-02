@@ -73,7 +73,22 @@ export default defineConfig({
         // them only mid-run and re-optimized — reloading every open page into a half-broken
         // state where Svelte components crashed with "Cannot read properties of undefined".
         // Served as the tiny ESM files they are, there is nothing to discover late.
-        optimizeDeps: { include: ['axe-core'], exclude: ['@lucide/svelte'] },
+        // The script editor's CodeMirror is imported from a .svelte file too, and lazily:
+        // listed here, it is bundled before the first page opens (step 2.3d-3).
+        optimizeDeps: {
+          include: [
+            'axe-core',
+            '@codemirror/commands',
+            '@codemirror/language',
+            '@codemirror/lang-javascript',
+            '@codemirror/lint',
+            '@codemirror/state',
+            '@codemirror/view',
+            '@lezer/highlight',
+            'codemirror',
+          ],
+          exclude: ['@lucide/svelte'],
+        },
         // Shared cases the server's tests run too (markdown-view.browser.test.ts reads them).
         server: { fs: { allow: ['.', '../crates/markup/tests'] } },
         test: {

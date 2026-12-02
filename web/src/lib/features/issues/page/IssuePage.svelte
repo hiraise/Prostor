@@ -10,7 +10,8 @@
   // shortcut framework — its keys act while no form or dialog has them — and the command dialog
   // is claimed for the shell's global combo and the letters of `commands_on_typing`. Tags, moving
   // and deleting are in the head and the field panel. Embedded in the board popup, the head's
-  // corner carries «Открыть страницей» and the close button (`onclose`), level with the ID.
+  // corner carries «Открыть страницей» and the close button (`onclose`), level with the ID, and a
+  // deleted issue closes the popup (`ondeleted`) instead of leaving for the project's issues.
   import { goto } from '$app/navigation';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -71,6 +72,7 @@
     nameKey,
     subtaskLink,
   } from '../links/links.svelte.ts';
+  import ActionInputDialog from '#lib/features/automation/actions/ActionInputDialog.svelte';
   import CommandDialog from '../commands/CommandDialog.svelte';
   import { recentCommands } from '../commands/recent.svelte.ts';
   import { setIssueCreateExtra } from '../new/create-extra.svelte.ts';
@@ -101,6 +103,9 @@
     embedded?: boolean;
     /** Closes the embedded popup: the × of the head's corner. */
     onclose?: () => unknown;
+    /** The issue is deleted while the page is embedded: the host closes its view of it instead
+     * of a navigation (ISS-028). */
+    ondeleted?: () => unknown;
     /** Opens in edit mode (BRD-080). */
     edit?: boolean;
   }
@@ -113,6 +118,7 @@
     connection,
     embedded = false,
     onclose,
+    ondeleted,
     edit = false,
   }: Props = $props();
 
@@ -657,7 +663,8 @@
   />
 {/if}
 <MoveDialog bind:open={moving} {issue} preset={moveTarget} />
-<DeleteDialog bind:open={deleting} {issue} />
+<DeleteDialog bind:open={deleting} {issue} {ondeleted} />
+<ActionInputDialog />
 <!-- The board's popup embeds this page: its «Ещё» offers «Команды…» too, so the dialog renders
      on both surfaces (the owner's report of 2026-11-15). -->
 <CommandDialog

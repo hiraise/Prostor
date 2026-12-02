@@ -754,6 +754,7 @@
           canDelete={canDeleteChosen}
           canChange={canChangeChosen}
           oncommands={() => openCommands('selection')}
+          onautomate={() => openCommands('selection', 'action ')}
           onlink={() => openPicker('link')}
           ontag={() => openPicker('tag')}
           onassignee={() => openPicker('assignee')}

@@ -7,8 +7,15 @@
   import Lock from '@lucide/svelte/icons/lock';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Zap from '@lucide/svelte/icons/zap';
 
-  import type { Attachment } from '#lib/api/schema.gen.ts';
+  import type { Attachment, Issue } from '#lib/api/schema.gen.ts';
+  import {
+    actionsOf,
+    askActions,
+    startAction,
+  } from '#lib/features/automation/actions/actions.svelte.ts';
+  import * as automation from '#lib/features/automation/actions/messages.ts';
   import IconButton from '#lib/ui/IconButton.svelte';
   import Menu, { type MenuEntry } from '#lib/ui/Menu.svelte';
 
@@ -17,10 +24,12 @@
 
   interface Props {
     file: Attachment;
+    /** The file's issue: its project's action rules run over the file (AUT-008). */
+    issue: Issue;
     onaction: (kind: FileAction['kind']) => unknown;
   }
 
-  let { file, onaction }: Props = $props();
+  let { file, issue, onaction }: Props = $props();
 
   /** Saves the file under its name, as a link with `download` does. */
   function save(): void {
@@ -56,6 +65,22 @@
         },
       );
     }
+    const actions = issue.can.update ? actionsOf(issue) : [];
+    if (actions.length > 0) {
+      entries.push(
+        { type: 'separator' },
+        {
+          type: 'group',
+          label: automation.group(),
+          items: actions.map((action) => ({
+            type: 'action' as const,
+            label: action.input !== null ? `${action.title}…` : action.title,
+            icon: Zap,
+            onSelect: () => startAction(issue.id, { kind: 'attachment', id: file.id }, action),
+          })),
+        },
+      );
+    }
     if (file.can.delete) {
       entries.push(
         { type: 'separator' },
@@ -78,6 +103,13 @@
   placement={{ side: 'bottom', align: 'end' }}
 >
   {#snippet trigger(props)}
-    <IconButton icon={Ellipsis} label={m.fileActions({ name: file.name })} size="sm" {...props} />
+    <IconButton
+      icon={Ellipsis}
+      label={m.fileActions({ name: file.name })}
+      size="sm"
+      onfocus={() => askActions(issue)}
+      onpointerdown={() => askActions(issue)}
+      {...props}
+    />
   {/snippet}
 </Menu>

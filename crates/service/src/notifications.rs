@@ -437,6 +437,11 @@ async fn write_events(
     events: &[Event],
     mentions: &[UserId],
 ) -> Result<()> {
+    // A quiet run leaves no events for anything it changes (AUT-006): an email a script
+    // asked for goes through the mail outbox instead, and is not touched.
+    if !crate::automation::Traces::current().notify {
+        return Ok(());
+    }
     let now = OffsetDateTime::now_utc();
     for event in events {
         let due = if event.kind == Kind::Updated {
@@ -603,6 +608,11 @@ impl Names {
             }),
             ChangeKind::Visibility => Some(Payload::Audience),
             ChangeKind::Boards => board_place(record.added.as_ref()),
+            // Time entries: no notification kind until 2.13 (TIME-063).
+            ChangeKind::TimeAdded
+            | ChangeKind::TimeEdited
+            | ChangeKind::TimeDeleted
+            | ChangeKind::TimeRestored => None,
             _ => None,
         }
     }

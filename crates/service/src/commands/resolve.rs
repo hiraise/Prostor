@@ -13,6 +13,7 @@ use prostor_domain::fields::{FieldKind, FieldType};
 use prostor_domain::issues::values::{self as rules, Input};
 use prostor_domain::links::Side;
 use prostor_domain::search::dates::Clock;
+use prostor_domain::time::attributes::WORK_TYPE;
 use prostor_domain::{ProjectId, SetId};
 use prostor_query::command::{self, Command, CommandCode, Mode};
 use prostor_query::words::{self, fold};
@@ -22,7 +23,7 @@ use prostor_store::value_sets;
 use sqlx::PgConnection;
 
 use super::dictionary::{NamedField, Names};
-use super::{Operation, Party, Plan, PlanProblem, Planned, QuickFix};
+use super::{LogPlan, Operation, Party, Plan, PlanProblem, Planned, QuickFix};
 use crate::issues::FieldChange;
 use crate::{Error, Result};
 
@@ -35,6 +36,8 @@ struct Resolving<'a> {
     names: &'a Names,
     actor: &'a Access,
     clock: &'a Clock,
+    /// The work schedule durations are read with.
+    schedule: Schedule,
 }
 
 /// Resolves the line. Pure over its arguments except one read: the create-value quick fix
@@ -48,6 +51,7 @@ pub(crate) async fn resolve(
     clock: &Clock,
 ) -> Result<Plan> {
     let list = command::parse_commands(text, &names.parser);
+    let schedule = crate::time::schedule(&mut *conn).await?;
     let mut plan = Plan::default();
     for problem in &list.problems {
         plan.problems.push(PlanProblem {
@@ -63,6 +67,7 @@ pub(crate) async fn resolve(
             names,
             actor,
             clock,
+            schedule,
         };
         resolve_command(&mut resolving, parsed, input, conn).await?;
     }
@@ -132,6 +137,20 @@ fn permissions(plan: &mut Plan, names: &Names, actor: &Access, input: &super::Ap
                     );
                 }
             }
+            // An action is the invoking user's own act (§7.4), not the project's reaction to
+            // a change: it needs the right to change the issue. The same rule per issue sits
+            // in the run, where the reporter's own path to it (`may_update`) is judged on the
+            // issue itself.
+            Operation::Action { .. } => {
+                if targets.iter().all(|p| !may_update(*p)) {
+                    problem_with(
+                        plan,
+                        CommandCode::CmdNoPermission,
+                        span,
+                        one_param("permission", Permission::IssueUpdate.key()),
+                    );
+                }
+            }
             Operation::Comment
                 if targets
                     .iter()
@@ -143,6 +162,36 @@ fn permissions(plan: &mut Plan, names: &Names, actor: &Access, input: &super::Ap
                     span,
                     one_param("permission", Permission::CommentCreate.key()),
                 );
+            }
+            // Logging needs `time.create` in the issue's project — not `issue.update` (step 2.4
+            // plan §3.2) — and tracking there; where no target tracks, nothing could be logged.
+            Operation::Log(_) => {
+                if targets
+                    .iter()
+                    .all(|p| !actor.has_in(Permission::TimeCreate, *p))
+                {
+                    problem_with(
+                        plan,
+                        CommandCode::CmdNoPermission,
+                        span,
+                        one_param("permission", Permission::TimeCreate.key()),
+                    );
+                }
+                if targets.iter().all(|p| !names.tracks(*p)) {
+                    let projects: Vec<String> = targets
+                        .iter()
+                        .map(|p| {
+                            names
+                                .projects
+                                .iter()
+                                .find(|known| known.id == *p)
+                                .map_or(p.to_string(), |known| known.name.clone())
+                        })
+                        .collect();
+                    let mut params = one_param("tracking", "off");
+                    params.insert("projects".to_owned(), projects.join(", "));
+                    problem_with(plan, CommandCode::CmdWrongKind, span, params);
+                }
             }
             _ => {}
         }
@@ -183,6 +232,67 @@ async fn resolve_command(
     let (plan, names) = (&mut *resolving.plan, resolving.names);
     match parsed {
         Command::Error(_) => {} // the parse problems already carry it
+        // CMD-022: an action rule's word resolves to its run; the value it asks for rides the
+        // call beside the text, like the comment field does — missing, the plan says so.
+        Command::Action { name, .. } => {
+            let folded = fold(&name.text);
+            match names
+                .actions
+                .iter()
+                .find(|found| fold(&found.word) == folded)
+            {
+                Some(attached) => {
+                    if let Some(asked) = &attached.input {
+                        match input.action_input.as_ref() {
+                            None => {
+                                // The dialog asks for the value under the line: the
+                                // problem names what the action wants (AUT-009).
+                                let mut params = one_param("kind", asked.kind.clone());
+                                params.insert(
+                                    "label".to_owned(),
+                                    asked.label.clone().unwrap_or_default(),
+                                );
+                                problem_with(
+                                    plan,
+                                    CommandCode::CmdValueExpected,
+                                    parsed.span(),
+                                    params,
+                                );
+                            }
+                            // The shape of the value (AUT-009): a number where a text was
+                            // asked for is a problem before anything runs.
+                            Some(value) => {
+                                if crate::automation::action::check_input(&asked.kind, value)
+                                    .is_err()
+                                {
+                                    problem_with(
+                                        plan,
+                                        CommandCode::CmdWrongKind,
+                                        parsed.span(),
+                                        one_param("kind", asked.kind.clone()),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    push_op(
+                        plan,
+                        parsed.span(),
+                        Operation::Action {
+                            word: attached.word.clone(),
+                            module: attached.rule.module,
+                            set: attached.rule.set,
+                            input: attached
+                                .input
+                                .as_ref()
+                                .map(|asked| (asked.kind.clone(), asked.label.clone())),
+                        },
+                        vec![attached.title.clone()],
+                    );
+                }
+                None => problem(plan, CommandCode::CmdUnknownValue, parsed.span()),
+            }
+        }
         Command::Comment(span) => {
             if input
                 .comment
@@ -207,6 +317,13 @@ async fn resolve_command(
             operation: Operation::Clone,
             names: Vec::new(),
         }),
+        Command::Log {
+            word,
+            duration,
+            kind,
+            date,
+            text,
+        } => log_command(resolving, parsed, word, duration, kind, date, text)?,
         Command::Move { project, .. } => match unique(names.projects_named(&fold(&project.text))) {
             Unique::One(found) => plan.operations.push(Planned {
                 span: parsed.span(),
@@ -422,6 +539,148 @@ async fn resolve_command(
     Ok(())
 }
 
+/// `log` (step 2.4 plan §11): the duration read with the work schedule, the type among those
+/// every target project offers, the date as a date field reads one — today by default — and
+/// the description as comments carry one. The author is the actor.
+fn log_command(
+    resolving: &mut Resolving<'_>,
+    parsed: &Command,
+    word: &Span,
+    duration: &Option<Atom>,
+    kind: &Option<Atom>,
+    date: &Option<Atom>,
+    text: &Option<Atom>,
+) -> Result<()> {
+    let (plan, names, clock, schedule) = (
+        &mut *resolving.plan,
+        resolving.names,
+        resolving.clock,
+        resolving.schedule,
+    );
+    let Some(duration) = duration else {
+        // What follows the verb is where the duration was to be.
+        problem(
+            plan,
+            CommandCode::CmdTimeDuration,
+            Span::new(word.end, parsed.span().end.max(word.end)),
+        );
+        return Ok(());
+    };
+    let Ok(minutes) = prostor_domain::duration::parse(&duration.text, schedule) else {
+        problem(plan, CommandCode::CmdTimeDuration, duration.span);
+        return Ok(());
+    };
+    let work_type = names
+        .time_attributes
+        .iter()
+        .find(|a| a.builtin.as_deref() == Some(WORK_TYPE));
+    let mut failed = false;
+    let r#type = match kind {
+        None => None,
+        // `none` says on purpose that the entry gets no type.
+        Some(atom)
+            if words::keyword(&fold(&atom.text), &[words::Kind::Value])
+                .is_some_and(|word| word.key == "none") =>
+        {
+            None
+        }
+        Some(atom) => {
+            let folded = fold(&atom.text);
+            let offered = work_type.and_then(|a| {
+                a.values.iter().find(|v| {
+                    v.name == folded && names.target_projects.iter().all(|p| v.projects.contains(p))
+                })
+            });
+            match offered {
+                Some(value) => Some(value.id),
+                None => {
+                    // A type is made in the settings, never by a command: no quick fix.
+                    problem_with(
+                        plan,
+                        CommandCode::CmdUnknownValue,
+                        atom.span,
+                        one_param(
+                            "field",
+                            work_type.map(|a| a.display.clone()).unwrap_or_default(),
+                        ),
+                    );
+                    failed = true;
+                    None
+                }
+            }
+        }
+    };
+    let today = clock
+        .word("today")
+        .and_then(|period| period.start)
+        .and_then(|at| prostor_domain::search::dates::to_time_date(at.date()));
+    let named_date = date.is_some();
+    let date = match date {
+        None => today,
+        Some(atom) => {
+            match literal(FieldKind::Date, atom, clock, schedule)
+                .and_then(|text| rules::parse_date(&text).ok())
+            {
+                Some(date) => Some(date),
+                None => {
+                    problem(plan, CommandCode::CmdWrongKind, atom.span);
+                    failed = true;
+                    None
+                }
+            }
+        }
+    };
+    let description = match text {
+        None => Ok(None),
+        Some(atom) => prostor_domain::time::entries::description(Some(atom.text.as_str())),
+    };
+    let description = match description {
+        Ok(text) => text,
+        Err(_) => {
+            if let Some(atom) = text {
+                problem(plan, CommandCode::CmdWrongKind, atom.span);
+            }
+            failed = true;
+            None
+        }
+    };
+    if failed {
+        return Ok(());
+    }
+    let Some(date) = date else {
+        problem(plan, CommandCode::CmdWrongKind, *word);
+        return Ok(());
+    };
+    let type_name = |id| {
+        work_type
+            .and_then(|a| a.values.iter().find(|v| v.id == id))
+            .map(|v| v.display.clone())
+    };
+    let mut shown = vec![duration.text.clone()];
+    shown.extend(r#type.and_then(type_name));
+    if named_date {
+        shown.push(format!(
+            "{:04}-{:02}-{:02}",
+            date.year(),
+            u8::from(date.month()),
+            date.day()
+        ));
+    }
+    shown.extend(description.clone());
+    push_op(
+        plan,
+        parsed.span(),
+        Operation::Log(LogPlan {
+            minutes: i32::try_from(minutes).unwrap_or(i32::MAX),
+            r#type,
+            date,
+            text: description,
+        }),
+        shown,
+    );
+    Ok(())
+}
+
 /// A user or a group a visibility command names; accounts first, groups second — a name both
 /// carry is the account's (deterministic, like every collision order here).
 fn party_of(names: &Names, atom: &Atom) -> Option<Party> {
@@ -488,15 +747,24 @@ async fn field_value(
     value: &Atom,
     mode: Mode,
 ) -> Result<()> {
-    let (plan, names, actor, clock) = (
+    let (plan, names, actor, clock, schedule) = (
         &mut *resolving.plan,
         resolving.names,
         resolving.actor,
         resolving.clock,
+        resolving.schedule,
     );
-    // Computed and markdown fields no command writes.
-    if !rules::editable(field.builtin.as_deref()) {
-        problem(plan, CommandCode::CmdWrongKind, value.span);
+    // Computed and markdown fields no command writes. A field that every project in scope
+    // computes from its time entries, and the built-in spent time, is a plan problem naming
+    // the field (step 2.4 plan §11); one that only some compute is refused where the issue is
+    // written.
+    if !rules::editable(field.builtin.as_deref()) || field.attachments.iter().all(|a| a.computed) {
+        problem_with(
+            plan,
+            CommandCode::CmdComputedField,
+            value.span,
+            one_param("field", field.name.clone()),
+        );
         return Ok(());
     }
     if field.kind == FieldKind::Text {
@@ -559,13 +827,11 @@ async fn field_value(
                 push_clear(plan, field, None, value.span);
                 return Ok(());
             }
-            match literal(field.kind, value, clock) {
+            match literal(field.kind, value, clock, schedule) {
                 Some(text) => {
                     let shown = text.clone();
                     let input = Input::Text(text);
-                    if rules::parse(field_type(field), Some(input.clone()), Schedule::default())
-                        .is_err()
-                    {
+                    if rules::parse(field_type(field), Some(input.clone()), schedule).is_err() {
                         problem(plan, CommandCode::CmdWrongKind, value.span);
                     } else if mode == Mode::Set {
                         push_op(
@@ -719,7 +985,7 @@ async fn unknown_value(
 
 /// The text a date, date-time, number, duration or string field stores: absolute, or — for
 /// dates — the first moment of the word's range in the caller's zone (plan §4.2).
-fn literal(kind: FieldKind, atom: &Atom, clock: &Clock) -> Option<String> {
+fn literal(kind: FieldKind, atom: &Atom, clock: &Clock, schedule: Schedule) -> Option<String> {
     let text = atom.text.trim().to_owned();
     if matches!(kind, FieldKind::Date | FieldKind::DateTime)
         && let Some(word) = words::keyword(&fold(&text), &[words::Kind::Date])
@@ -734,7 +1000,7 @@ fn literal(kind: FieldKind, atom: &Atom, clock: &Clock) -> Option<String> {
     let parsed = rules::parse(
         FieldType { kind, multi: false },
         Some(Input::Text(text.clone())),
-        Schedule::default(),
+        schedule,
     );
     parsed.ok().map(|_| text)
 }

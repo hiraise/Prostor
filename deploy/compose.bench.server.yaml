@@ -1,0 +1,7 @@
+# The server run of the benchmark (`make bench-server`, D-081). The budget's profile is 2 vCPU for
+# PostgreSQL and Prostor together (architecture.md §7), and the bench server has more cores: this
+# overlay pins PostgreSQL to the first two — the same two the bench itself runs on (taskset in
+# tools/bench_server.sh). The rest of the machine stays with the system and the SSH session.
+services:
+  postgres:
+    cpuset: "0,1"

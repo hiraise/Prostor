@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select value_id from time_entry_values where entry_id = $1 order by value_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "time_entry_values",
+            "name": "value_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7ef86c852fd8b574043bcf47eab57c5063e306f342436917c7b89c0578fa3bea"
+}

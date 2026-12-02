@@ -93,6 +93,9 @@ impl PredefinedRole {
                 P::CommentRead,
                 P::CommentUpdateOwn,
                 P::CommentDeleteOwn,
+                P::TimeRead,
+                P::TimeUpdateOwn,
+                P::TimeCreate,
             ]
             .into_iter()
             .collect(),
@@ -165,11 +168,23 @@ mod tests {
             Permission::ALL.len()
         );
         let admin = PredefinedRole::ProjectAdmin.permissions();
-        assert_eq!(admin.len(), 23);
+        assert_eq!(admin.len(), 30);
         assert!(!admin.contains(Permission::ProjectDelete));
         assert!(!admin.contains(Permission::VisibilityBypass));
         assert!(!admin.contains(Permission::UserDirectory));
-        assert_eq!(PredefinedRole::ProjectMember.permissions().len(), 18);
+        // Project owners manage automation in their projects (ACC-043).
+        assert!(admin.contains(Permission::AutomationRead));
+        assert!(admin.contains(Permission::AutomationUpdate));
+        assert_eq!(PredefinedRole::ProjectMember.permissions().len(), 21);
+        // ACC-040: a member logs their own time and edits it, never anyone else's.
+        let member = PredefinedRole::ProjectMember.permissions();
+        assert!(member.contains(Permission::TimeRead));
+        assert!(member.contains(Permission::TimeUpdateOwn));
+        assert!(member.contains(Permission::TimeCreate));
+        assert!(!member.contains(Permission::TimeCreateOther));
+        assert!(!member.contains(Permission::TimeUpdateAny));
+        assert!(admin.contains(Permission::TimeCreateOther));
+        assert!(admin.contains(Permission::TimeUpdateAny));
         assert_eq!(
             PredefinedRole::DirectoryViewer.permissions().keys(),
             ["user.directory", "user.details", "user.self"]

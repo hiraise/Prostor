@@ -33,10 +33,12 @@ pub enum EntityKind {
     /// A notification or a read change reached one person's inbox (NTF, plan step 1.10 §3.6);
     /// the entity is the reader.
     Inbox,
+    /// A time entry was logged, changed, deleted or restored (TIME-064).
+    TimeEntry,
 }
 
 impl EntityKind {
-    pub const ALL: [EntityKind; 8] = [
+    pub const ALL: [EntityKind; 9] = [
         EntityKind::Issue,
         EntityKind::Comment,
         EntityKind::Attachment,
@@ -45,6 +47,7 @@ impl EntityKind {
         EntityKind::Sprint,
         EntityKind::CardOrder,
         EntityKind::Inbox,
+        EntityKind::TimeEntry,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -57,6 +60,7 @@ impl EntityKind {
             EntityKind::Sprint => "sprint",
             EntityKind::CardOrder => "card_order",
             EntityKind::Inbox => "inbox",
+            EntityKind::TimeEntry => "time_entry",
         }
     }
 

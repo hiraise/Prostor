@@ -230,6 +230,33 @@ describe('FLD-009, FLD-057: state field', () => {
     expect(sent(calls)[0]?.body).toEqual({ value: 202 });
   });
 
+  it('AUT-010: a governed field lists the transitions, each saving the state it lands on', async () => {
+    const open = value(201, 'Open');
+    const progress = value(202, 'In progress');
+    const fixed = value(203, 'Fixed');
+    const { calls } = await show(field(20, 'State', 'state', { values: [open] }), {
+      'GET /issues/501/fields/20/options': options({
+        values: [offered(open), offered(progress), offered(fixed)],
+        governed: true,
+        transitions: [
+          { name: 'start', value: offered(progress) },
+          { name: 'resolve', value: offered(fixed) },
+        ],
+      }),
+      'PUT /issues/501/fields/20': saved,
+    });
+    await valueButton('Open').click();
+    await expect.element(page.getByRole('radio', { name: /^start/ })).toBeVisible();
+    // The set's other values and the empty choice are not offered: the machine refuses them.
+    expect(page.getByRole('radio', { name: 'In progress' }).query()).toBeNull();
+    expect(page.getByRole('radio', { name: 'No value' }).query()).toBeNull();
+    await page.getByRole('radio', { name: /^resolve/ }).click();
+    await expect.element(valueButton('Fixed')).toBeVisible();
+    expect(sent(calls)).toEqual([
+      { method: 'PUT', path: '/issues/501/fields/20', body: { value: 203 } },
+    ]);
+  });
+
   it('an empty required field says so', async () => {
     await show(field(20, 'State', 'state', { required: true }));
     await expect.element(valueButton('Required field')).toBeVisible();

@@ -133,6 +133,7 @@ export function issue(rest: Partial<Issue> = {}): Issue {
     },
     subtasks: { total: 0, unresolved: 0 },
     parent: null,
+    time: null,
     version: 4,
     text_version: 2,
     ...rest,

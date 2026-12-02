@@ -42,6 +42,8 @@ pub struct BulkWork {
     pub silent: bool,
     pub create_missing: bool,
     pub run_as: Option<UserId>,
+    /// The value the line's action word asked for (AUT-009).
+    pub action_input: Option<serde_json::Value>,
 }
 
 impl JobKind for BulkWork {
@@ -187,6 +189,7 @@ pub async fn run(pool: &PgPool, ctx: &JobContext, work: BulkWork) -> Result<(), 
         create_missing: work.create_missing,
         time_zone: work.time_zone.clone(),
         run_as: None,
+        action_input: work.action_input.clone(),
     };
     let clock = super::clock(&mut conn, &input).await.map_err(retry)?;
     let mut resolved =
@@ -223,9 +226,16 @@ pub async fn run(pool: &PgPool, ctx: &JobContext, work: BulkWork) -> Result<(), 
     for batch in ids.chunks(REPORT) {
         for id in batch {
             ctx.check()?;
-            let outcome =
-                super::apply::apply_issue(pool, &acting, Origin::Web, *id, &operations, &input)
-                    .await;
+            let outcome = super::apply::apply_issue(
+                pool,
+                &acting,
+                Origin::Web,
+                *id,
+                &operations,
+                &input,
+                &names.actions,
+            )
+            .await;
             if !outcome.ok {
                 failed += 1;
                 if failures.len() < FAILURES_MAX {

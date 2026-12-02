@@ -37,7 +37,7 @@ export const SEQUENCE_WINDOW = 1000;
 
 /** The contexts whose own field holds the keys: the guard inverts there — letters go to the
  * text, and the table's Enter, Escape and modifier combos keep acting (§3). */
-const TYPING_CONTEXTS: readonly ContextId[] = ['editor', 'dialog', 'query'];
+const TYPING_CONTEXTS: readonly ContextId[] = ['editor', 'script', 'dialog', 'query'];
 
 /**
  * Finds the binding the event fires, or null when it fires none.

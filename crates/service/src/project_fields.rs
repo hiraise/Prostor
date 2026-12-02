@@ -533,6 +533,7 @@ pub async fn detach(
         > 0
     {}
     fields::detach(&mut tx, project_id, field_id).await?;
+    crate::time::tracking::field_gone(&mut tx, actor, &[project_id], field_id).await?;
     if let Some(set) = attached.set_id {
         value_sets::delete_unused(&mut tx, &[set]).await?;
     }

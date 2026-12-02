@@ -17,6 +17,9 @@ export interface NewIssueTarget {
   parent?: number;
   /** The new issue is linked so (ISS-009, LNK-006). */
   link?: NewIssueLink;
+  /** «Создать» closes the form back to where it opened (the board of a cell draft) instead of
+   * opening the new issue; the menu beside it has «Создать и открыть» (owner, 2026-12-01). */
+  stay?: boolean;
 }
 
 class NewIssueDialogState {
@@ -40,11 +43,12 @@ export function standInProject(key: string): () => void {
 /** The address of the new-issue page. */
 export function newIssueHref(target: NewIssueTarget = {}): string {
   const base = resolve('/(app)/issues/new');
-  if (target.draft !== undefined) return `${base}?draft=${String(target.draft)}`;
   const params: string[] = [];
+  if (target.draft !== undefined) params.push(`draft=${String(target.draft)}`);
   if (target.project) params.push(`project=${encodeURIComponent(target.project)}`);
   if (target.parent !== undefined) params.push(`parent=${String(target.parent)}`);
   if (target.link) params.push(`link=${encodeURIComponent(linkParam(target.link))}`);
+  if (target.stay) params.push('stay=1');
   return params.length > 0 ? `${base}?${params.join('&')}` : base;
 }
 

@@ -3,7 +3,8 @@
   // phones. A click, Enter or a double click on a card opens it, F2 opens it in edit mode; Esc,
   // the backdrop and × close it. The page itself carries the corner controls — «Открыть страницей»
   // opens the issue's page in a new tab and keeps the board with its popup in place — so the
-  // dialog has no title row of its own (`bare`).
+  // dialog has no title row of its own (`bare`). An issue deleted from here closes the popup and
+  // stays on the board (`ondeleted`, ISS-028).
   import type { Issue } from '#lib/api/schema.gen.ts';
   import { IssuePage, openIssue, type IssuePageData } from '#lib/features/issues/index.ts';
   import type { EntityHandle } from '#lib/store/index.ts';
@@ -18,9 +19,11 @@
     /** The issue to show and whether to start editing; `null` closes the popup. */
     target: { issue: number; edit: boolean } | null;
     onclose: () => unknown;
+    /** The shown issue is deleted: the board drops its card and closes the popup. */
+    ondeleted?: (issue: number) => unknown;
   }
 
-  let { target, onclose }: Props = $props();
+  let { target, onclose, ondeleted }: Props = $props();
 
   type Loaded =
     | { kind: 'loading' }
@@ -76,6 +79,7 @@
           embedded
           edit={target.edit}
           onclose={() => onclose()}
+          ondeleted={() => ondeleted?.(target.issue)}
         />
       {/key}
     {:else if loaded.kind === 'missing'}
@@ -100,6 +104,14 @@
     flex-direction: column;
     height: min(44rem, calc(100dvh - 8rem));
     min-height: 12rem;
+  }
+
+  /* A wide screen: the dialog sets the height and this fills it (D-082). */
+  @media (width >= 48rem) {
+    .popup {
+      flex: 1;
+      height: auto;
+    }
   }
 
   @media (width < 48rem) {
